@@ -37,5 +37,10 @@ final class ValidadorEntrada {
         if (itens == null || itens.size() < MINIMO_ITENS || itens.size() > MAXIMO_ITENS) {
             throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
         }
+        for (Map.Entry<String, Integer> item : itens.entrySet()) {
+            if (item.getKey() == null || item.getValue() == null) {
+                throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
+            }
+        }
     }
 }
