@@ -22,6 +22,9 @@ final class ValidadorEntrada {
     private static final int MINIMO_ITENS = 1;
     private static final int MAXIMO_ITENS = 20;
 
+    /** RN-02: três letras maiúsculas ASCII, hífen, quatro dígitos ASCII ([0-9], não \\d). */
+    private static final Pattern SKU = Pattern.compile("[A-Z]{3}-[0-9]{4}");
+
     private ValidadorEntrada() {
     }
 
@@ -38,7 +41,8 @@ final class ValidadorEntrada {
             throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
         }
         for (Map.Entry<String, Integer> item : itens.entrySet()) {
-            if (item.getKey() == null || item.getValue() == null) {
+            if (item.getKey() == null || !SKU.matcher(item.getKey()).matches()
+                    || item.getValue() == null) {
                 throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
             }
         }
