@@ -318,4 +318,35 @@ public class EntradaTest {
         ResultadoRodada rodada = sistema.fecharRodada();
         assertEquals(Map.of("LEI-0001", 1), itensDoPedidoDe(rodada, "ana"));
     }
+
+    @Test
+    public void listaInvalidaNaoConsomeOIdentificadorDoComprador() {
+        SistemaCompras sistema = novoSistema();
+        assertRejeitaNoSistema(sistema, "ana", Map.of("LEI-0001", 0));
+        sistema.receberLista("ana", Map.of("LEI-0001", 5));
+        assertEquals(Map.of("LEI-0001", 5), itensDoPedidoDe(sistema.fecharRodada(), "ana"));
+    }
+
+    @Test
+    public void rejeicaoNaoMexeNasListasDeOutrosCompradoresNemNaDoProprio() {
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        sistema.receberLista("bia", Map.of("PAO-0001", 2));
+        assertRejeitaNoSistema(sistema, "ana", Map.of("LEI-0001", 1000));
+        assertRejeitaNoSistema(sistema, "Carla", Map.of("LEI-0001", 1));
+        ResultadoRodada rodada = sistema.fecharRodada();
+        assertEquals(2, rodada.getPedidos().size());
+        assertEquals(Map.of("LEI-0001", 1), itensDoPedidoDe(rodada, "ana"));
+        assertEquals(Map.of("PAO-0001", 2), itensDoPedidoDe(rodada, "bia"));
+    }
+
+    private static void assertRejeitaNoSistema(SistemaCompras sistema, String compradorId,
+            Map<String, Integer> itens) {
+        try {
+            sistema.receberLista(compradorId, itens);
+        } catch (EntradaInvalidaException esperada) {
+            return;
+        }
+        fail("deveria rejeitar");
+    }
 }
