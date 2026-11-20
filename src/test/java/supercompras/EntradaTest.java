@@ -107,4 +107,9 @@ public class EntradaTest {
     public void rejeitaCompradorGigantesco() {
         assertRejeita("a".repeat(1_000_000), listaOk());
     }
+
+    @Test
+    public void rejeitaMapaNulo() {
+        assertRejeita("ana", null);
+    }
 }
