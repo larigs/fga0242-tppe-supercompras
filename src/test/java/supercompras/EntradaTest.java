@@ -884,4 +884,15 @@ public class EntradaTest {
                     sistema.fecharRodada().getPedidos().size());
         }
     }
+
+    @Test
+    public void casoFelizCompletoDoisCompradoresViramDoisPedidosComOsItensPedidos() {
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("ana", Map.of("LEI-0001", 2, "PAO-0001", 1));
+        sistema.receberLista("bia", Map.of("LEI-0001", 3));
+        ResultadoRodada rodada = sistema.fecharRodada();
+        assertEquals(2, rodada.getPedidos().size());
+        assertEquals(Map.of("LEI-0001", 2, "PAO-0001", 1), itensDoPedidoDe(rodada, "ana"));
+        assertEquals(Map.of("LEI-0001", 3), itensDoPedidoDe(rodada, "bia"));
+    }
 }
