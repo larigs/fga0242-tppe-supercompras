@@ -1,0 +1,29 @@
+package supercompras;
+
+import java.util.regex.Pattern;
+
+/**
+ * Validação da entrada do sistema (RN-01 e RN-02). Fica na fronteira
+ * (barricada): quem chama depois de {@code validar...} pode confiar no dado.
+ */
+final class ValidadorEntrada {
+
+    static final String MSG_COMPRADOR_INVALIDO = "identificador de comprador inválido";
+
+    /** RN-01: 3 a 30 caracteres, começando por [a-z0-9]. Compilado uma vez. */
+    private static final int TAMANHO_MINIMO_COMPRADOR = 3;
+    private static final int TAMANHO_MAXIMO_COMPRADOR = 30;
+    private static final Pattern COMPRADOR = Pattern.compile(
+            "[a-z0-9][a-z0-9_.-]{" + (TAMANHO_MINIMO_COMPRADOR - 1) + ","
+                    + (TAMANHO_MAXIMO_COMPRADOR - 1) + "}");
+
+    private ValidadorEntrada() {
+    }
+
+    /** @throws EntradaInvalidaException se o identificador viola a RN-01 */
+    static void validarComprador(String compradorId) {
+        if (compradorId == null || !COMPRADOR.matcher(compradorId).matches()) {
+            throw new EntradaInvalidaException(MSG_COMPRADOR_INVALIDO);
+        }
+    }
+}
