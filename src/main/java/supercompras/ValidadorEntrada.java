@@ -1,5 +1,6 @@
 package supercompras;
 
+import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -17,6 +18,10 @@ final class ValidadorEntrada {
             "[a-z0-9][a-z0-9_.-]{" + (TAMANHO_MINIMO_COMPRADOR - 1) + ","
                     + (TAMANHO_MAXIMO_COMPRADOR - 1) + "}");
 
+    static final String MSG_LISTA_INVALIDA = "lista de compras inválida";
+    private static final int MINIMO_ITENS = 1;
+    private static final int MAXIMO_ITENS = 20;
+
     private ValidadorEntrada() {
     }
 
@@ -24,6 +29,13 @@ final class ValidadorEntrada {
     static void validarComprador(String compradorId) {
         if (compradorId == null || !COMPRADOR.matcher(compradorId).matches()) {
             throw new EntradaInvalidaException(MSG_COMPRADOR_INVALIDO);
+        }
+    }
+
+    /** @throws EntradaInvalidaException se a lista viola a RN-02 */
+    static void validarLista(Map<String, Integer> itens) {
+        if (itens == null || itens.size() < MINIMO_ITENS || itens.size() > MAXIMO_ITENS) {
+            throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
         }
     }
 }

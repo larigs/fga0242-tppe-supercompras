@@ -22,9 +22,7 @@ public class SistemaCompras {
     public void receberLista(String compradorId, Map<String, Integer> itens) {
         System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
         ValidadorEntrada.validarComprador(compradorId);
-        if (itens == null) {
-            throw new EntradaInvalidaException("lista de compras inválida");
-        }
+        ValidadorEntrada.validarLista(itens);
         listas.put(compradorId, itens);
     }
 
