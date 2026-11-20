@@ -61,4 +61,12 @@ public class EntradaTest {
     public void rejeitaCompradorLongoDemais() {
         assertRejeita("a".repeat(31), listaOk());
     }
+
+    @Test
+    public void aceitaCompradoresNasFronteirasEComCaracteresPermitidos() {
+        String[] validos = {"abc", "a".repeat(30), "1ab", "a_b", "a.b", "a-b", "a1_.-z"};
+        for (String id : validos) {
+            novoSistema().receberLista(id, listaOk());
+        }
+    }
 }
