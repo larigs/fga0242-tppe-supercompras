@@ -13,6 +13,7 @@ public class SistemaCompras {
     public PedidoRepositorio repo;
     public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
     static int contador = 0;
+    private static final String MSG_LISTA_DUPLICADA = "lista já enviada nesta rodada";
     private static final Logger LOG = Logger.getLogger(SistemaCompras.class.getName());
 
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
@@ -24,16 +25,23 @@ public class SistemaCompras {
     public void receberLista(String compradorId, Map<String, Integer> itens) {
         try {
             ValidadorEntrada.validarComprador(compradorId);
-            if (listas.containsKey(compradorId)) {
-                throw new EntradaInvalidaException("lista já enviada nesta rodada");
-            }
             ValidadorEntrada.validarLista(itens);
-        } catch (EntradaInvalidaException e) {
-            // so a categoria generica (a mensagem da excecao): nunca a entrada bruta
-            LOG.warning("Entrada rejeitada: " + e.getMessage());
-            throw e;
+        } catch (EntradaInvalidaException invalida) {
+            throw rejeitar(invalida.getMessage());
+        }
+        if (listas.containsKey(compradorId)) {
+            throw rejeitar(MSG_LISTA_DUPLICADA);
         }
         listas.put(compradorId, itens);
+    }
+
+    /**
+     * Ponto unico de rejeicao: registra em log e devolve a excecao a lancar.
+     * Recebe so a categoria generica, nunca a entrada bruta.
+     */
+    private EntradaInvalidaException rejeitar(String categoria) {
+        LOG.warning("Entrada rejeitada: " + categoria);
+        return new EntradaInvalidaException(categoria);
     }
 
     // fecha a rodada: cota, compra e divide
