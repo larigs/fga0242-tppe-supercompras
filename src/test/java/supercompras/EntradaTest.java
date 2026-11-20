@@ -30,4 +30,19 @@ public class EntradaTest {
     public void aceitaCompradorComTresCaracteres() {
         novoSistema().receberLista("ana", listaOk());
     }
+
+    /** Afirma que a entrada e rejeitada com EntradaInvalidaException. */
+    private static void assertRejeita(String compradorId, Map<String, Integer> itens) {
+        try {
+            novoSistema().receberLista(compradorId, itens);
+        } catch (EntradaInvalidaException esperada) {
+            return;
+        }
+        fail("deveria rejeitar comprador [" + compradorId + "]");
+    }
+
+    @Test
+    public void rejeitaCompradorNulo() {
+        assertRejeita(null, listaOk());
+    }
 }
