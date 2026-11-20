@@ -538,4 +538,25 @@ public class EntradaTest {
         assertRejeitaNoSistema(sistema, "ana", itens);
         assertLinhaUnicaSemIscas("admin logou", "linha falsa", "[FALSO]", "pago");
     }
+
+    @Test
+    public void listaAceitaNaoGeraWarningNemEscreveNoConsole() {
+        java.io.PrintStream outOriginal = System.out;
+        java.io.PrintStream errOriginal = System.err;
+        java.io.ByteArrayOutputStream saidaPadrao = new java.io.ByteArrayOutputStream();
+        java.io.ByteArrayOutputStream saidaErro = new java.io.ByteArrayOutputStream();
+        System.setOut(new java.io.PrintStream(saidaPadrao, true));
+        System.setErr(new java.io.PrintStream(saidaErro, true));
+        try {
+            SistemaCompras sistema = novoSistema();
+            sistema.receberLista("ana", listaOk());
+            sistema.receberLista("bia", Map.of("PAO-0001", 2));
+        } finally {
+            System.setOut(outOriginal);
+            System.setErr(errOriginal);
+        }
+        assertTrue("aceitacao nao deve logar WARNING", log.aPartirDeWarning().isEmpty());
+        assertEquals("nada em System.out", "", saidaPadrao.toString());
+        assertEquals("nada em System.err", "", saidaErro.toString());
+    }
 }
