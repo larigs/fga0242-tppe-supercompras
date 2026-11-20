@@ -13,6 +13,13 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Ignore;
 import org.junit.Test;
 
@@ -21,6 +28,47 @@ import org.junit.Test;
  * ou fixa um comportamento da barricada em SistemaCompras.receberLista.
  */
 public class EntradaTest {
+
+    /** Handler anexado ao logger raiz (como a suite oculta faz): guarda os registros. */
+    private static final class CapturadorDeLog extends Handler {
+        private final List<LogRecord> registros = new ArrayList<>();
+
+        @Override
+        public synchronized void publish(LogRecord registro) {
+            registros.add(registro);
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
+
+        synchronized List<LogRecord> aPartirDeWarning() {
+            List<LogRecord> graves = new ArrayList<>();
+            for (LogRecord r : registros) {
+                if (r.getLevel().intValue() >= Level.WARNING.intValue()) {
+                    graves.add(r);
+                }
+            }
+            return graves;
+        }
+    }
+
+    private CapturadorDeLog log;
+
+    @Before
+    public void anexaCapturadorDeLogAoLoggerRaiz() {
+        log = new CapturadorDeLog();
+        Logger.getLogger("").addHandler(log);
+    }
+
+    @After
+    public void removeCapturadorDeLog() {
+        Logger.getLogger("").removeHandler(log);
+    }
 
     private static Map<String, Integer> listaOk() {
         return Map.of("LEI-0001", 2);
@@ -425,5 +473,31 @@ public class EntradaTest {
         SistemaCompras sistema = novoSistema();
         sistema.receberLista("cliente-x42", listaOk());
         assertSemIsca(mensagemDaRejeicao(sistema, "cliente-x42", listaOk()), "cliente-x42", "LEI-0001");
+    }
+
+    @Test
+    public void cadaRejeicaoRegistraPeloMenosUmWarning() {
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("cliente-x42", listaOk());
+        Map<String, Integer> skuRuim = new HashMap<>();
+        skuRuim.put("lei-1", 1);
+        Object[][] rejeicoes = {
+            {null, listaOk()},
+            {"ANA", listaOk()},
+            {"ana", null},
+            {"ana", new HashMap<String, Integer>()},
+            {"ana", listaCom(21)},
+            {"ana", skuRuim},
+            {"ana", Map.of("LEI-0001", 0)},
+            {"cliente-x42", listaOk()},
+        };
+        for (Object[] r : rejeicoes) {
+            int antes = log.aPartirDeWarning().size();
+            @SuppressWarnings("unchecked")
+            Map<String, Integer> itens = (Map<String, Integer>) r[1];
+            assertRejeitaNoSistema(sistema, (String) r[0], itens);
+            assertTrue("sem WARNING para a rejeicao de [" + r[0] + "]",
+                    log.aPartirDeWarning().size() > antes);
+        }
     }
 }
