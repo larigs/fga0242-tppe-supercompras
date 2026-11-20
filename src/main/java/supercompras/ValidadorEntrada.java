@@ -44,11 +44,17 @@ final class ValidadorEntrada {
             throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
         }
         for (Map.Entry<String, Integer> item : itens.entrySet()) {
-            if (item.getKey() == null || !SKU.matcher(item.getKey()).matches()
-                    || item.getValue() == null
-                    || item.getValue() < QUANTIDADE_MINIMA || item.getValue() > QUANTIDADE_MAXIMA) {
+            if (!skuValido(item.getKey()) || !quantidadeValida(item.getValue())) {
                 throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
             }
         }
+    }
+
+    private static boolean skuValido(String sku) {
+        return sku != null && SKU.matcher(sku).matches();
+    }
+
+    private static boolean quantidadeValida(Integer quantidade) {
+        return quantidade != null && quantidade >= QUANTIDADE_MINIMA && quantidade <= QUANTIDADE_MAXIMA;
     }
 }
