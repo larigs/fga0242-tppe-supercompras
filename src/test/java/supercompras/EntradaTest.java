@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.junit.Ignore;
 import org.junit.Test;
 
 /**
@@ -348,5 +349,28 @@ public class EntradaTest {
             return;
         }
         fail("deveria rejeitar");
+    }
+
+    @Test
+    public void compradorPodeEnviarDeNovoDepoisDeRodadaConcluida() {
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        sistema.fecharRodada();
+        sistema.receberLista("ana", Map.of("PAO-0001", 2));
+        assertEquals(Map.of("PAO-0001", 2), itensDoPedidoDe(sistema.fecharRodada(), "ana"));
+    }
+
+    @Ignore("pendente pacote 6 (RN-10): fecharRodada sem listas pendentes deve lancar IllegalStateException. "
+            + "Hoje o legado devolve resultado vazio. Rodada so com comprador rejeitado nao pode virar NPE.")
+    @Test
+    public void rodadaSoComCompradorRejeitadoContinuaSemListas() {
+        SistemaCompras sistema = novoSistema();
+        assertRejeitaNoSistema(sistema, "ANA", listaOk());
+        try {
+            sistema.fecharRodada();
+            fail("fecharRodada sem listas deveria lancar IllegalStateException (RN-10)");
+        } catch (IllegalStateException esperada) {
+            // ok
+        }
     }
 }
