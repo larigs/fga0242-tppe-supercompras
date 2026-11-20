@@ -137,4 +137,18 @@ public class EntradaTest {
         novoSistema().receberLista("ana", listaCom(1));
         novoSistema().receberLista("ana", listaCom(20));
     }
+
+    @Test
+    public void rejeitaChaveNulaNoMapa() {
+        Map<String, Integer> itens = new HashMap<>();
+        itens.put(null, 1);
+        assertRejeita("ana", itens);
+    }
+
+    @Test
+    public void rejeitaValorNuloNoMapa() {
+        Map<String, Integer> itens = new HashMap<>();
+        itens.put("LEI-0001", null);
+        assertRejeita("ana", itens);
+    }
 }
