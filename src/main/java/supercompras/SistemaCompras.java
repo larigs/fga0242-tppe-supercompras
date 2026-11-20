@@ -22,7 +22,6 @@ public class SistemaCompras {
 
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
-        System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
         try {
             ValidadorEntrada.validarComprador(compradorId);
             if (listas.containsKey(compradorId)) {
