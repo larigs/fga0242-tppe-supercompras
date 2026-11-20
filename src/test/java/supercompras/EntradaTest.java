@@ -69,4 +69,42 @@ public class EntradaTest {
             novoSistema().receberLista(id, listaOk());
         }
     }
+
+    private static void assertRejeitaTodos(String... compradores) {
+        for (String id : compradores) {
+            assertRejeita(id, listaOk());
+        }
+    }
+
+    @Test
+    public void rejeitaCompradorComMaiusculaOuAcento() {
+        assertRejeitaTodos("Ana", "ANA", "jo\u00e3o", "a\u00e7\u00e3o");
+    }
+
+    @Test
+    public void rejeitaCompradorComQuebraDeLinhaNoFimOuNoMeio() {
+        // "$" no fim de um regex com find aceitaria o \n final: por isso matches.
+        assertRejeitaTodos("ana\n", "ana\nbob", "ana\r", "ana\r\n", "ana\u0085", "ana\u2028");
+    }
+
+    @Test
+    public void rejeitaCompradorComecandoPorSimbolo() {
+        assertRejeitaTodos("_ab", ".ab", "-ab");
+    }
+
+    @Test
+    public void rejeitaCompradorComEspacoOuSimboloFora() {
+        assertRejeitaTodos("ab cd", "a@b", "ana;drop", "a' OR '1'='1", "ana;DROP TABLE pedido;--", "ana\u0000");
+    }
+
+    @Test
+    public void rejeitaCompradorComLetrasEDigitosDeOutrosAlfabetos() {
+        // full-width "ana" e digitos arabe-indicos: \d aceitaria estes ultimos, [0-9] nao.
+        assertRejeitaTodos("\uff41\uff4e\uff41", "\u0661\u0662\u0663", "ab\u0663", "\u0430\u0431\u0432");
+    }
+
+    @Test
+    public void rejeitaCompradorGigantesco() {
+        assertRejeita("a".repeat(1_000_000), listaOk());
+    }
 }
