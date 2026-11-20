@@ -151,4 +151,42 @@ public class EntradaTest {
         itens.put("LEI-0001", null);
         assertRejeita("ana", itens);
     }
+
+    private static void assertSkuRejeitado(String sku) {
+        Map<String, Integer> itens = new HashMap<>();
+        itens.put(sku, 1);
+        assertRejeita("ana", itens);
+    }
+
+    @Test
+    public void rejeitaSkuComFormatoErrado() {
+        String[] invalidos = {"lei-0001", "LEI0001", "LEI-001", "LEI-00001", "LE-0001", "LEIT-0001",
+            "LEI-000A", "", "LEI_0001", "LEI--0001"};
+        for (String sku : invalidos) {
+            assertSkuRejeitado(sku);
+        }
+    }
+
+    @Test
+    public void rejeitaSkuComQuebraDeLinhaOuEspacoNasBordas() {
+        assertSkuRejeitado("LEI-0001\n");
+        assertSkuRejeitado("\nLEI-0001");
+        assertSkuRejeitado(" LEI-0001");
+        assertSkuRejeitado("LEI-0001 ");
+    }
+
+    @Test
+    public void rejeitaSkuComLetrasOuDigitosDeOutrosAlfabetos() {
+        assertSkuRejeitado("L\u00c9I-0001");
+        assertSkuRejeitado("LEI-\u0660\u0660\u0660\u0661");
+        assertSkuRejeitado("\uff2c\uff25\uff29-0001");
+    }
+
+    @Test
+    public void aceitaSkuNoFormatoDaRegra() {
+        Map<String, Integer> itens = new HashMap<>();
+        itens.put("LEI-0001", 1);
+        itens.put("ZZZ-9999", 1);
+        novoSistema().receberLista("ana", itens);
+    }
 }
