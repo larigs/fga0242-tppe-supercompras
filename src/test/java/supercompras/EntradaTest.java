@@ -804,4 +804,29 @@ public class EntradaTest {
             assertTrue(propagado == erro);
         }
     }
+
+    @Test
+    public void listaGuardadaEImutavelParaQuemRecebeOLote() {
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("ana", listaCom(2));
+        Map<String, Integer> guardado = itensDoPedidoDe(sistema.fecharRodada(), "ana");
+        try {
+            guardado.put("XXX-0000", 1);
+            fail("a lista guardada deveria ser imutavel");
+        } catch (UnsupportedOperationException esperada) {
+            // ok
+        }
+        try {
+            guardado.clear();
+            fail("a lista guardada deveria ser imutavel");
+        } catch (UnsupportedOperationException esperada) {
+            // ok
+        }
+        try {
+            guardado.entrySet().iterator().next().setValue(500);
+            fail("os valores da lista guardada deveriam ser imutaveis");
+        } catch (UnsupportedOperationException esperada) {
+            // ok
+        }
+    }
 }
