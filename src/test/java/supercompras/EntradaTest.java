@@ -292,4 +292,16 @@ public class EntradaTest {
         assertEquals(1, rodada.getPedidos().size());
         assertEquals(Map.of("PAO-0001", 3), itensDoPedidoDe(rodada, "bia"));
     }
+
+    @Test
+    public void segundaListaDoMesmoCompradorNaMesmaRodadaELancaExcecao() {
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        try {
+            sistema.receberLista("ana", Map.of("PAO-0001", 2));
+            fail("a segunda lista da mesma rodada deveria ser rejeitada");
+        } catch (EntradaInvalidaException esperada) {
+            // ok
+        }
+    }
 }
