@@ -304,4 +304,18 @@ public class EntradaTest {
             // ok
         }
     }
+
+    @Test
+    public void segundaListaRejeitadaNaoAlteraAPrimeira() {
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("ana", Map.of("LEI-0001", 1));
+        try {
+            sistema.receberLista("ana", Map.of("PAO-0001", 2));
+            fail("deveria rejeitar");
+        } catch (EntradaInvalidaException esperada) {
+            // ok
+        }
+        ResultadoRodada rodada = sistema.fecharRodada();
+        assertEquals(Map.of("LEI-0001", 1), itensDoPedidoDe(rodada, "ana"));
+    }
 }
