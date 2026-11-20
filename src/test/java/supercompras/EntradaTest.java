@@ -855,4 +855,33 @@ public class EntradaTest {
             pool.shutdownNow();
         }
     }
+
+    @Test(timeout = 60000)
+    public void compradoresDiferentesEmParaleloNenhumaListaEPerdida() throws Exception {
+        int threads = 8;
+        int compradoresPorThread = 100;
+        for (int repeticao = 0; repeticao < 20; repeticao++) {
+            SistemaCompras sistema = novoSistema();
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+            java.util.concurrent.CountDownLatch largada = new java.util.concurrent.CountDownLatch(1);
+            List<java.util.concurrent.Future<?>> futuros = new ArrayList<>();
+            for (int t = 0; t < threads; t++) {
+                final int numero = t;
+                futuros.add(pool.submit(() -> {
+                    largada.await();
+                    for (int i = 0; i < compradoresPorThread; i++) {
+                        sistema.receberLista("c" + numero + "-" + i, listaOk());
+                    }
+                    return null;
+                }));
+            }
+            largada.countDown();
+            for (java.util.concurrent.Future<?> f : futuros) {
+                f.get();
+            }
+            pool.shutdown();
+            assertEquals("repeticao " + repeticao + ": listas perdidas", threads * compradoresPorThread,
+                    sistema.fecharRodada().getPedidos().size());
+        }
+    }
 }
