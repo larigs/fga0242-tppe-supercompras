@@ -373,4 +373,57 @@ public class EntradaTest {
             // ok
         }
     }
+
+    private static final String ISCA_COMPRADOR = "SEGREDO-DO-ATACANTE";
+    private static final String ISCA_SKU = "XXX-9999\nINJETADO";
+
+    private static String mensagemDaRejeicao(SistemaCompras sistema, String compradorId,
+            Map<String, Integer> itens) {
+        try {
+            sistema.receberLista(compradorId, itens);
+        } catch (EntradaInvalidaException e) {
+            assertNotNull("a mensagem nao pode ser nula", e.getMessage());
+            return e.getMessage();
+        }
+        throw new AssertionError("deveria rejeitar");
+    }
+
+    private static void assertSemIsca(String mensagem, String... iscas) {
+        for (String isca : iscas) {
+            assertFalse("a mensagem vazou [" + isca + "]: " + mensagem, mensagem.contains(isca));
+        }
+    }
+
+    @Test
+    public void mensagemDeCompradorInvalidoNaoTrazOValorRejeitado() {
+        String m = mensagemDaRejeicao(novoSistema(), ISCA_COMPRADOR, listaOk());
+        assertSemIsca(m, ISCA_COMPRADOR);
+        assertSemIsca(mensagemDaRejeicao(novoSistema(), null, listaOk()), "null");
+    }
+
+    @Test
+    public void mensagemDeSkuInvalidoNaoTrazOValorRejeitado() {
+        Map<String, Integer> itens = new HashMap<>();
+        itens.put(ISCA_SKU, 1);
+        assertSemIsca(mensagemDaRejeicao(novoSistema(), "ana", itens), ISCA_SKU, "XXX-9999", "INJETADO");
+    }
+
+    @Test
+    public void mensagemDeQuantidadeForaDaFaixaNaoTrazOValorRejeitado() {
+        String m = mensagemDaRejeicao(novoSistema(), "ana", Map.of("LEI-0001", 123456));
+        assertSemIsca(m, "123456", "LEI-0001");
+    }
+
+    @Test
+    public void mensagemDeListaNulaOuGrandeNaoTrazDadosDaEntrada() {
+        assertSemIsca(mensagemDaRejeicao(novoSistema(), "cliente-x42", null), "cliente-x42");
+        assertSemIsca(mensagemDaRejeicao(novoSistema(), "cliente-x42", listaCom(21)), "cliente-x42", "21");
+    }
+
+    @Test
+    public void mensagemDeListaDuplicadaNaoTrazOIdentificador() {
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("cliente-x42", listaOk());
+        assertSemIsca(mensagemDaRejeicao(sistema, "cliente-x42", listaOk()), "cliente-x42", "LEI-0001");
+    }
 }
