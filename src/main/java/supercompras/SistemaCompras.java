@@ -23,19 +23,18 @@ public class SistemaCompras {
 
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
-        Map<String, Integer> copia;
+        ListaDeCompras lista;
         try {
             ValidadorEntrada.validarComprador(compradorId);
             // snapshot ANTES de validar: o que se valida e o que se guarda e a mesma copia
-            copia = ValidadorEntrada.copiar(itens);
-            ValidadorEntrada.validarLista(copia);
+            lista = ListaDeCompras.de(itens);
         } catch (EntradaInvalidaException invalida) {
             throw rejeitar(invalida.getMessage());
         }
         if (listas.containsKey(compradorId)) {
             throw rejeitar(MSG_LISTA_DUPLICADA);
         }
-        listas.put(compradorId, copia);
+        listas.put(compradorId, lista.itens());
     }
 
     /**
