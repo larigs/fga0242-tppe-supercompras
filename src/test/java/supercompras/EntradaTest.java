@@ -45,4 +45,20 @@ public class EntradaTest {
     public void rejeitaCompradorNulo() {
         assertRejeita(null, listaOk());
     }
+
+    @Test
+    public void rejeitaCompradorVazioOuSoEspacos() {
+        assertRejeita("", listaOk());
+        assertRejeita("   ", listaOk());
+    }
+
+    @Test
+    public void rejeitaCompradorCurtoDemais() {
+        assertRejeita("ab", listaOk());
+    }
+
+    @Test
+    public void rejeitaCompradorLongoDemais() {
+        assertRejeita("a".repeat(31), listaOk());
+    }
 }
