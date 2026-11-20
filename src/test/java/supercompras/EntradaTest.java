@@ -500,4 +500,42 @@ public class EntradaTest {
                     log.aPartirDeWarning().size() > antes);
         }
     }
+
+    private void assertLinhaUnicaSemIscas(String... iscas) {
+        List<LogRecord> graves = log.aPartirDeWarning();
+        assertFalse("esperava ao menos um WARNING", graves.isEmpty());
+        for (LogRecord r : graves) {
+            String texto = new java.util.logging.SimpleFormatter().formatMessage(r);
+            assertNotNull(texto);
+            for (char terminador : new char[] {'\n', '\r', '\u0085', '\u2028', '\u2029'}) {
+                assertTrue("o log tem quebra de linha U+" + Integer.toHexString(terminador),
+                        texto.indexOf(terminador) < 0);
+            }
+            for (String isca : iscas) {
+                assertFalse("o log vazou [" + isca + "]: " + texto, texto.contains(isca));
+            }
+        }
+    }
+
+    @Test
+    public void logDeRejeicaoNaoTrazOValorRejeitadoNemQuebraDeLinha() {
+        SistemaCompras sistema = novoSistema();
+        Map<String, Integer> itens = new HashMap<>();
+        itens.put(ISCA_SKU, 123456);
+        assertRejeitaNoSistema(sistema, ISCA_COMPRADOR, listaOk());
+        assertRejeitaNoSistema(sistema, "ana", itens);
+        assertRejeitaNoSistema(sistema, "ana", Map.of("LEI-0001", 123456));
+        assertLinhaUnicaSemIscas(ISCA_COMPRADOR, ISCA_SKU, "XXX-9999", "INJETADO", "123456");
+    }
+
+    @Test
+    public void entradaComQuebrasDeLinhaNaoForjaLinhasNoLog() {
+        SistemaCompras sistema = novoSistema();
+        String forjado = "ana\r\nWARNING: admin logou\u0085\u2028linha falsa";
+        Map<String, Integer> itens = new HashMap<>();
+        itens.put("LEI-0001\r\n[FALSO] pago", 1);
+        assertRejeitaNoSistema(sistema, forjado, listaOk());
+        assertRejeitaNoSistema(sistema, "ana", itens);
+        assertLinhaUnicaSemIscas("admin logou", "linha falsa", "[FALSO]", "pago");
+    }
 }
