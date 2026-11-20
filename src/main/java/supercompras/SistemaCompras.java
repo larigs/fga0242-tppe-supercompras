@@ -32,7 +32,7 @@ public class SistemaCompras {
         if (listas.containsKey(compradorId)) {
             throw rejeitar(MSG_LISTA_DUPLICADA);
         }
-        listas.put(compradorId, itens);
+        listas.put(compradorId, new LinkedHashMap<>(itens));
     }
 
     /**
