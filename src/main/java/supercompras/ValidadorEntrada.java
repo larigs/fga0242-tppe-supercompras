@@ -1,5 +1,6 @@
 package supercompras;
 
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -64,7 +65,7 @@ final class ValidadorEntrada {
             // problema original NAO e propagada nem logada. Error (JVM) nunca e capturado.
             throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
         }
-        return copia;
+        return Collections.unmodifiableMap(copia);
     }
 
     /** @throws EntradaInvalidaException se a lista viola a RN-02 */
