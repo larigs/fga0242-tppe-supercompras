@@ -31,10 +31,14 @@ public class SistemaCompras {
         } catch (EntradaInvalidaException invalida) {
             throw rejeitar(invalida.getMessage());
         }
-        if (listas.containsKey(compradorId)) {
-            throw rejeitar(MSG_LISTA_DUPLICADA);
+        // check-then-act atomico: a validacao (cara) fica fora do lock; so a
+        // checagem de duplicidade e a gravacao sao serializadas
+        synchronized (listas) {
+            if (listas.containsKey(compradorId)) {
+                throw rejeitar(MSG_LISTA_DUPLICADA);
+            }
+            listas.put(compradorId, lista.itens());
         }
-        listas.put(compradorId, lista.itens());
     }
 
     /**
