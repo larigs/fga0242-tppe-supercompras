@@ -727,4 +727,81 @@ public class EntradaTest {
         assertTrue("leu " + enorme.lidos + " entradas; devia parar logo depois do limite de 20",
                 enorme.lidos <= 21);
     }
+
+    /** Mapa que quebra ao ser iterado, com uma mensagem sensivel na excecao. */
+    private static Map<String, Integer> mapaQueQuebraAoIterar(RuntimeException problema) {
+        return new java.util.AbstractMap<String, Integer>() {
+            @Override
+            public java.util.Set<Map.Entry<String, Integer>> entrySet() {
+                throw problema;
+            }
+        };
+    }
+
+    @Test
+    public void mapaQueLancaRuntimeExceptionAoIterarViraEntradaInvalidaSemVazarAMensagem() {
+        SistemaCompras sistema = novoSistema();
+        String mensagem = mensagemDaRejeicao(sistema, "ana",
+                mapaQueQuebraAoIterar(new IllegalStateException("SEGREDO-DO-MAPA")));
+        assertSemIsca(mensagem, "SEGREDO-DO-MAPA");
+        assertLinhaUnicaSemIscas("SEGREDO-DO-MAPA");
+        // sem rastro: o id continua livre
+        sistema.receberLista("ana", listaOk());
+        assertEquals(Map.of("LEI-0001", 2), itensDoPedidoDe(sistema.fecharRodada(), "ana"));
+    }
+
+    @Test
+    public void mapaMutadoDuranteAIteracaoComHashMapViraEntradaInvalida() {
+        Map<String, Integer> itens = new HashMap<>(Map.of("LEI-0001", 1, "PAO-0001", 2));
+        Map<String, Integer> hostil = new java.util.AbstractMap<String, Integer>() {
+            @Override
+            public java.util.Set<Map.Entry<String, Integer>> entrySet() {
+                java.util.Set<Map.Entry<String, Integer>> visao = itens.entrySet();
+                return new java.util.AbstractSet<Map.Entry<String, Integer>>() {
+                    @Override
+                    public java.util.Iterator<Map.Entry<String, Integer>> iterator() {
+                        java.util.Iterator<Map.Entry<String, Integer>> it = visao.iterator();
+                        itens.put("CCC-0003", 3);
+                        return it;
+                    }
+
+                    @Override
+                    public int size() {
+                        return visao.size();
+                    }
+                };
+            }
+        };
+        assertRejeita("ana", hostil);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    @Test
+    public void mapaComChaveOuValorQueNaoSaoDoTipoDeclaradoViraEntradaInvalida() {
+        Map chaveInteira = new HashMap();
+        chaveInteira.put(42, 1);
+        assertRejeita("ana", chaveInteira);
+        Map valorTexto = new HashMap();
+        valorTexto.put("LEI-0001", "muitos");
+        assertRejeita("ana", valorTexto);
+    }
+
+    @Test
+    public void erroDaJvmNaoECapturadoNemVirouEntradaInvalida() {
+        class ErroDeTeste extends Error {
+        }
+        ErroDeTeste erro = new ErroDeTeste();
+        Map<String, Integer> mapa = new java.util.AbstractMap<String, Integer>() {
+            @Override
+            public java.util.Set<Map.Entry<String, Integer>> entrySet() {
+                throw erro;
+            }
+        };
+        try {
+            novoSistema().receberLista("ana", mapa);
+            fail("o Error deveria propagar");
+        } catch (ErroDeTeste propagado) {
+            assertTrue(propagado == erro);
+        }
+    }
 }
