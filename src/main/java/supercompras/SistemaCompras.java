@@ -23,10 +23,11 @@ public class SistemaCompras {
 
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
-        // snapshot ANTES de validar: o que se valida e o que se guarda e a mesma copia
-        Map<String, Integer> copia = itens == null ? null : new LinkedHashMap<>(itens);
+        Map<String, Integer> copia;
         try {
             ValidadorEntrada.validarComprador(compradorId);
+            // snapshot ANTES de validar: o que se valida e o que se guarda e a mesma copia
+            copia = ValidadorEntrada.copiar(itens);
             ValidadorEntrada.validarLista(copia);
         } catch (EntradaInvalidaException invalida) {
             throw rejeitar(invalida.getMessage());

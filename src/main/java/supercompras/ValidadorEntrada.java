@@ -1,5 +1,6 @@
 package supercompras;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Pattern;
 
@@ -36,6 +37,26 @@ final class ValidadorEntrada {
         if (compradorId == null || !COMPRADOR.matcher(compradorId).matches()) {
             throw new EntradaInvalidaException(MSG_COMPRADOR_INVALIDO);
         }
+    }
+
+    /**
+     * Snapshot do mapa nao confiavel: uma unica passada pelo entrySet, lendo cada
+     * chave e valor uma so vez, e parando assim que passa do limite de itens.
+     * Nao usa size() nem get(), que o chamador pode fazer mentir.
+     */
+    static Map<String, Integer> copiar(Map<String, Integer> itens) {
+        if (itens == null) {
+            throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
+        }
+        Map<String, Integer> copia = new LinkedHashMap<>();
+        int lidos = 0;
+        for (Map.Entry<String, Integer> item : itens.entrySet()) {
+            if (++lidos > MAXIMO_ITENS) {
+                throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
+            }
+            copia.put(item.getKey(), item.getValue());
+        }
+        return copia;
     }
 
     /** @throws EntradaInvalidaException se a lista viola a RN-02 */
