@@ -618,4 +618,113 @@ public class EntradaTest {
         }
         assertTrue("o teste precisa ter aceitado ao menos uma lista", aceitas > 0);
     }
+
+    /**
+     * Mapa malicioso: entrySet mostra uma visao valida na primeira chamada e uma visao
+     * invalida nas seguintes; size() mente; get() e sempre invalido.
+     */
+    private static final class MapaQueMente extends java.util.AbstractMap<String, Integer> {
+        private int chamadasDeEntrySet = 0;
+
+        @Override
+        public java.util.Set<Map.Entry<String, Integer>> entrySet() {
+            chamadasDeEntrySet++;
+            if (chamadasDeEntrySet == 1) {
+                return new LinkedHashMap<>(Map.of("LEI-0001", 3)).entrySet();
+            }
+            return new LinkedHashMap<>(Map.of("lei-9", -1)).entrySet();
+        }
+
+        @Override
+        public int size() {
+            return 999;
+        }
+
+        @Override
+        public Integer get(Object chave) {
+            return -1;
+        }
+    }
+
+    /** Entrada cujo valor muda a cada leitura: a primeira e valida, as outras nao. */
+    private static final class EntradaInstavel implements Map.Entry<String, Integer> {
+        private int leituras = 0;
+
+        @Override
+        public String getKey() {
+            return "LEI-0001";
+        }
+
+        @Override
+        public Integer getValue() {
+            return ++leituras == 1 ? 5 : -1;
+        }
+
+        @Override
+        public Integer setValue(Integer valor) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    /** Mapa com 100 mil itens validos que conta quantos foram lidos. */
+    private static final class MapaEnorme extends java.util.AbstractMap<String, Integer> {
+        private int lidos = 0;
+
+        @Override
+        public java.util.Set<Map.Entry<String, Integer>> entrySet() {
+            return new java.util.AbstractSet<Map.Entry<String, Integer>>() {
+                @Override
+                public java.util.Iterator<Map.Entry<String, Integer>> iterator() {
+                    return new java.util.Iterator<Map.Entry<String, Integer>>() {
+                        private int proximo = 0;
+
+                        @Override
+                        public boolean hasNext() {
+                            return proximo < 100_000;
+                        }
+
+                        @Override
+                        public Map.Entry<String, Integer> next() {
+                            lidos++;
+                            return new java.util.AbstractMap.SimpleEntry<>(
+                                    String.format("LEI-%04d", proximo++ % 10_000), 1);
+                        }
+                    };
+                }
+
+                @Override
+                public int size() {
+                    return 100_000;
+                }
+            };
+        }
+    }
+
+    @Test
+    public void mapaQueMenteNoEntrySetEmGetESizeGuardaSoOQueFoiValidado() {
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("ana", new MapaQueMente());
+        assertEquals(Map.of("LEI-0001", 3), itensDoPedidoDe(sistema.fecharRodada(), "ana"));
+    }
+
+    @Test
+    public void entradaCujoValorMudaACadaLeituraNaoBurlaAValidacao() {
+        Map<String, Integer> mapa = new java.util.AbstractMap<String, Integer>() {
+            @Override
+            public java.util.Set<Map.Entry<String, Integer>> entrySet() {
+                return java.util.Set.of(new EntradaInstavel());
+            }
+        };
+        SistemaCompras sistema = novoSistema();
+        sistema.receberLista("ana", mapa);
+        assertEquals(Map.of("LEI-0001", 5), itensDoPedidoDe(sistema.fecharRodada(), "ana"));
+    }
+
+    @Test(timeout = 10000)
+    public void mapaEnormeERejeitadoSemVarrerTudo() {
+        MapaEnorme enorme = new MapaEnorme();
+        assertRejeita("ana", enorme);
+        assertTrue("leu " + enorme.lidos + " entradas; devia parar logo depois do limite de 20",
+                enorme.lidos <= 21);
+    }
 }
