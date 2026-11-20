@@ -8,6 +8,7 @@ import static org.junit.Assert.fail;
 
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 import org.junit.Test;
@@ -111,5 +112,29 @@ public class EntradaTest {
     @Test
     public void rejeitaMapaNulo() {
         assertRejeita("ana", null);
+    }
+
+    private static Map<String, Integer> listaCom(int quantidadeDeItens) {
+        Map<String, Integer> itens = new LinkedHashMap<>();
+        for (int i = 0; i < quantidadeDeItens; i++) {
+            itens.put(String.format("LEI-%04d", i), 1);
+        }
+        return itens;
+    }
+
+    @Test
+    public void rejeitaMapaVazio() {
+        assertRejeita("ana", new HashMap<>());
+    }
+
+    @Test
+    public void rejeitaListaComMaisDeVinteItens() {
+        assertRejeita("ana", listaCom(21));
+    }
+
+    @Test
+    public void aceitaListaComUmEComVinteItens() {
+        novoSistema().receberLista("ana", listaCom(1));
+        novoSistema().receberLista("ana", listaCom(20));
     }
 }
