@@ -559,4 +559,18 @@ public class EntradaTest {
         assertEquals("nada em System.out", "", saidaPadrao.toString());
         assertEquals("nada em System.err", "", saidaErro.toString());
     }
+
+    @Test
+    public void alterarOMapaDepoisDeReceberNaoMudaOQueFoiGuardado() {
+        SistemaCompras sistema = novoSistema();
+        Map<String, Integer> itens = new HashMap<>();
+        itens.put("LEI-0001", 1);
+        itens.put("PAO-0001", 2);
+        sistema.receberLista("ana", itens);
+        itens.put("XXX-0000", 5);
+        itens.put("LEI-0001", -50);
+        itens.remove("PAO-0001");
+        Map<String, Integer> guardado = itensDoPedidoDe(sistema.fecharRodada(), "ana");
+        assertEquals(Map.of("LEI-0001", 1, "PAO-0001", 2), guardado);
+    }
 }
