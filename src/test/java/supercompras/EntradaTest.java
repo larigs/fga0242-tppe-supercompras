@@ -573,4 +573,49 @@ public class EntradaTest {
         Map<String, Integer> guardado = itensDoPedidoDe(sistema.fecharRodada(), "ana");
         assertEquals(Map.of("LEI-0001", 1, "PAO-0001", 2), guardado);
     }
+
+    private static void assertItensRespeitamARn02(Map<String, Integer> guardado) {
+        assertFalse(guardado.isEmpty());
+        assertTrue("mais de 20 itens guardados", guardado.size() <= 20);
+        for (Map.Entry<String, Integer> item : guardado.entrySet()) {
+            assertTrue("SKU invalido guardado: " + item.getKey(), item.getKey().matches("[A-Z]{3}-[0-9]{4}"));
+            assertTrue("quantidade invalida guardada: " + item.getValue(),
+                    item.getValue() >= 1 && item.getValue() <= 999);
+        }
+    }
+
+    @Test(timeout = 60000)
+    public void mapaAlteradoEmOutraThreadNuncaGuardaItemInvalido() throws Exception {
+        java.util.concurrent.ConcurrentHashMap<String, Integer> itens = new java.util.concurrent.ConcurrentHashMap<>();
+        itens.put("LEI-0001", 1);
+        java.util.concurrent.atomic.AtomicBoolean parar = new java.util.concurrent.atomic.AtomicBoolean(false);
+        Thread mutador = new Thread(() -> {
+            while (!parar.get()) {
+                itens.put("lei-0002", 1);
+                itens.put("LEI-0001", 0);
+                itens.remove("lei-0002");
+                itens.put("LEI-0001", 1);
+                itens.put("LEI-0003", 5000);
+                itens.remove("LEI-0003");
+            }
+        });
+        mutador.start();
+        int aceitas = 0;
+        try {
+            for (int i = 0; i < 30000; i++) {
+                SistemaCompras sistema = novoSistema();
+                try {
+                    sistema.receberLista("ana", itens);
+                } catch (EntradaInvalidaException rejeitadaPorCausaDaMutacao) {
+                    continue;
+                }
+                aceitas++;
+                assertItensRespeitamARn02(itensDoPedidoDe(sistema.fecharRodada(), "ana"));
+            }
+        } finally {
+            parar.set(true);
+            mutador.join();
+        }
+        assertTrue("o teste precisa ter aceitado ao menos uma lista", aceitas > 0);
+    }
 }
