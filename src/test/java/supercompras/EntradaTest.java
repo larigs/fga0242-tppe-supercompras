@@ -829,4 +829,30 @@ public class EntradaTest {
             // ok
         }
     }
+
+    @Test(timeout = 60000)
+    public void duasThreadsDoMesmoCompradorExatamenteUmaListaEAceita() throws Exception {
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            for (int rodada = 0; rodada < 3000; rodada++) {
+                SistemaCompras sistema = novoSistema();
+                java.util.concurrent.CyclicBarrier largada = new java.util.concurrent.CyclicBarrier(2);
+                java.util.concurrent.Callable<Boolean> envio = () -> {
+                    largada.await();
+                    try {
+                        sistema.receberLista("ana", listaOk());
+                        return true;
+                    } catch (EntradaInvalidaException rejeitada) {
+                        return false;
+                    }
+                };
+                java.util.concurrent.Future<Boolean> a = pool.submit(envio);
+                java.util.concurrent.Future<Boolean> b = pool.submit(envio);
+                int aceitas = (a.get() ? 1 : 0) + (b.get() ? 1 : 0);
+                assertEquals("rodada " + rodada + ": exatamente uma lista deve ser aceita", 1, aceitas);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+    }
 }
