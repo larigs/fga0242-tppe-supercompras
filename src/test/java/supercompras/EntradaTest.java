@@ -6,9 +6,11 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
-import java.util.Collections;
+import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import org.junit.Test;
@@ -24,7 +26,64 @@ public class EntradaTest {
     }
 
     private static SistemaCompras novoSistema() {
-        return new SistemaCompras(Collections.emptyList(), null);
+        return new SistemaCompras(List.of(new MercadoFalso()), new RepositorioEmMemoria());
+    }
+
+    /** Mercado de mentira: todo SKU custa 1,00, frete zero, compra sempre aceita. */
+    private static final class MercadoFalso implements Mercado {
+        @Override
+        public String nome() {
+            return "Falso";
+        }
+
+        @Override
+        public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+            Map<String, BigDecimal> precos = new HashMap<>();
+            for (String sku : itens.keySet()) {
+                precos.put(sku, new BigDecimal("1.00"));
+            }
+            return precos;
+        }
+
+        @Override
+        public BigDecimal frete(Map<String, Integer> itens) {
+            return new BigDecimal("0.00");
+        }
+
+        @Override
+        public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precosUnitarios) {
+            return "PROTO";
+        }
+    }
+
+    private static final class RepositorioEmMemoria implements PedidoRepositorio {
+        private final List<Pedido> pedidos = new ArrayList<>();
+
+        @Override
+        public void salvar(Pedido pedido) {
+            pedidos.add(pedido);
+        }
+
+        @Override
+        public List<Pedido> buscarPorComprador(String compradorId) {
+            List<Pedido> achados = new ArrayList<>();
+            for (Pedido p : pedidos) {
+                if (p.getCompradorId().equals(compradorId)) {
+                    achados.add(p);
+                }
+            }
+            return achados;
+        }
+    }
+
+    /** Itens do unico pedido da rodada fechada (leitura pelo efeito, via API publica). */
+    private static Map<String, Integer> itensDoPedidoDe(ResultadoRodada rodada, String compradorId) {
+        for (Pedido p : rodada.getPedidos()) {
+            if (p.getCompradorId().equals(compradorId)) {
+                return p.getItens();
+            }
+        }
+        throw new AssertionError("sem pedido para o comprador " + compradorId);
     }
 
     @Test
@@ -211,5 +270,26 @@ public class EntradaTest {
     public void aceitaQuantidadesNasFronteirasUmENovecentosENoventaENove() {
         novoSistema().receberLista("ana", Map.of("LEI-0001", 1));
         novoSistema().receberLista("ana", Map.of("LEI-0001", 999));
+    }
+
+    @Test
+    public void umSkuInvalidoEntreValidosRejeitaAListaInteiraSemGuardarNada() {
+        SistemaCompras sistema = novoSistema();
+        Map<String, Integer> itens = new LinkedHashMap<>();
+        itens.put("LEI-0001", 1);
+        itens.put("LEI-0002", 1);
+        itens.put("lei-0003", 1);
+        itens.put("LEI-0004", 1);
+        itens.put("LEI-0005", 1);
+        try {
+            sistema.receberLista("ana", itens);
+            fail("deveria rejeitar a lista inteira");
+        } catch (EntradaInvalidaException esperada) {
+            // ok
+        }
+        sistema.receberLista("bia", Map.of("PAO-0001", 3));
+        ResultadoRodada rodada = sistema.fecharRodada();
+        assertEquals(1, rodada.getPedidos().size());
+        assertEquals(Map.of("PAO-0001", 3), itensDoPedidoDe(rodada, "bia"));
     }
 }
