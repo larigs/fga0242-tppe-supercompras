@@ -189,4 +189,27 @@ public class EntradaTest {
         itens.put("ZZZ-9999", 1);
         novoSistema().receberLista("ana", itens);
     }
+
+    private static void assertQuantidadeRejeitada(int quantidade) {
+        assertRejeita("ana", Map.of("LEI-0001", quantidade));
+    }
+
+    @Test
+    public void rejeitaQuantidadeZeroOuNegativa() {
+        assertQuantidadeRejeitada(0);
+        assertQuantidadeRejeitada(-1);
+        assertQuantidadeRejeitada(Integer.MIN_VALUE);
+    }
+
+    @Test
+    public void rejeitaQuantidadeAcimaDeNovecentosENoventaENove() {
+        assertQuantidadeRejeitada(1000);
+        assertQuantidadeRejeitada(Integer.MAX_VALUE);
+    }
+
+    @Test
+    public void aceitaQuantidadesNasFronteirasUmENovecentosENoventaENove() {
+        novoSistema().receberLista("ana", Map.of("LEI-0001", 1));
+        novoSistema().receberLista("ana", Map.of("LEI-0001", 999));
+    }
 }
