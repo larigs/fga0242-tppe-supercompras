@@ -50,11 +50,19 @@ final class ValidadorEntrada {
         }
         Map<String, Integer> copia = new LinkedHashMap<>();
         int lidos = 0;
-        for (Map.Entry<String, Integer> item : itens.entrySet()) {
-            if (++lidos > MAXIMO_ITENS) {
-                throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
+        try {
+            for (Map.Entry<String, Integer> item : itens.entrySet()) {
+                if (++lidos > MAXIMO_ITENS) {
+                    throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
+                }
+                copia.put(item.getKey(), item.getValue());
             }
-            copia.put(item.getKey(), item.getValue());
+        } catch (EntradaInvalidaException limite) {
+            throw limite;
+        } catch (RuntimeException hostil) {
+            // mapa nao confiavel que quebra ao ser lido: entrada invalida. A mensagem do
+            // problema original NAO e propagada nem logada. Error (JVM) nunca e capturado.
+            throw new EntradaInvalidaException(MSG_LISTA_INVALIDA);
         }
         return copia;
     }
