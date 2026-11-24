@@ -2,6 +2,7 @@ package supercompras;
 
 import java.math.BigDecimal;
 import java.util.*;
+import java.util.logging.Logger;
 
 /**
  * Compras coletivas de supermercado.
@@ -12,6 +13,8 @@ public class SistemaCompras {
     public PedidoRepositorio repo;
     public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
     static int contador = 0;
+    private static final String MSG_LISTA_DUPLICADA = "lista já enviada nesta rodada";
+    private static final Logger LOG = Logger.getLogger(SistemaCompras.class.getName());
 
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
         this.mercados = mercados;
@@ -20,11 +23,31 @@ public class SistemaCompras {
 
     // recebe a lista de um comprador
     public void receberLista(String compradorId, Map<String, Integer> itens) {
-        System.out.println("Recebendo lista de " + compradorId + " com itens " + itens);
-        if (itens == null) {
-            return;
+        ListaDeCompras lista;
+        try {
+            ValidadorEntrada.validarComprador(compradorId);
+            // snapshot ANTES de validar: o que se valida e o que se guarda e a mesma copia
+            lista = ListaDeCompras.de(itens);
+        } catch (EntradaInvalidaException invalida) {
+            throw rejeitar(invalida.getMessage());
         }
-        listas.put(compradorId, itens);
+        // check-then-act atomico: a validacao (cara) fica fora do lock; so a
+        // checagem de duplicidade e a gravacao sao serializadas
+        synchronized (listas) {
+            if (listas.containsKey(compradorId)) {
+                throw rejeitar(MSG_LISTA_DUPLICADA);
+            }
+            listas.put(compradorId, lista.itens());
+        }
+    }
+
+    /**
+     * Ponto unico de rejeicao: registra em log e devolve a excecao a lancar.
+     * Recebe so a categoria generica, nunca a entrada bruta.
+     */
+    private EntradaInvalidaException rejeitar(String categoria) {
+        LOG.warning("Entrada rejeitada: " + categoria);
+        return new EntradaInvalidaException(categoria);
     }
 
     // fecha a rodada: cota, compra e divide
