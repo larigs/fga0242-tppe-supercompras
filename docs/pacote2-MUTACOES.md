@@ -27,7 +27,8 @@ Observações:
 - Uma mutação costuma derrubar vários testes de uma vez (por exemplo, mudar o tamanho mínimo do
   comprador derruba 22 dos 54, porque quase todo teste usa um comprador de 3 caracteres). A
   tabela mostra o teste alvo, que é o que a defesa precisa apontar.
-- O teste do commit 0c5967c (comprador reenvia depois de rodada concluída) está marcado
-  `@Ignore` por depender do `fecharRodada`, que é do pacote 6. Fica fora desta prova.
+- O teste do commit 0c5967c (`compradorPodeEnviarDeNovoDepoisDeRodadaConcluida`) está ativo e
+  passa. O teste marcado `@Ignore` é `rodadaSoComCompradorRejeitadoContinuaSemListas`, por
+  depender do `fecharRodada`, que é do pacote 6 (RN-10). Ele fica fora desta prova.
 - Os demais testes (a maioria) nasceram vermelhos: o resultado do `./test.sh` no commit
   `test:` falhou antes de o commit `feat:` ou `fix:` seguinte fazê-lo passar.
