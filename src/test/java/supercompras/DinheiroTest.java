@@ -1,6 +1,7 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -236,5 +237,66 @@ public class DinheiroTest {
 
         // Assert
         assertEquals(new BigDecimal("24.00"), r.getTotalLote());
+    }
+
+    // ---------- Blindagem do pacote 4: testes de ataque ----------
+
+    @Test
+    public void loteAcimaDoAntigoNumeroMagicoAindaTemVencedorETotalExato() {
+        // Arrange: 999 x 9.999.999,99 = 9.989.999.990,01 (acima do antigo 999999999)
+        Mercado caro = new MercadoFixo("Caro", precos("ARR-0001", "9999999.99"), "0.00");
+
+        // Act
+        ResultadoRodada r = rodada(Map.of("ARR-0001", 999), caro);
+
+        // Assert
+        assertEquals("Caro", r.getMercadoVencedor());
+        assertEquals(new BigDecimal("9989999990.01"), r.getTotalLote());
+    }
+
+    @Test
+    public void precoComMuitasCasasNaoPerdePrecisao() {
+        // Arrange: 3 x 0,33500000000000000001 = 1,00500000000000000003 -> 1,01
+        // (em double o preco vira 0,335 e o HALF_EVEN daria 1,00)
+        Mercado alfa = new MercadoFixo("Alfa", precos("ARR-0001", "0.33500000000000000001"), "0.00");
+
+        // Act
+        ResultadoRodada r = rodada(Map.of("ARR-0001", 3), alfa);
+
+        // Assert
+        assertEquals(new BigDecimal("1.01"), r.getTotalLote());
+    }
+
+    @Test
+    public void mercadoSemUmDosItensNaoVenceMesmoParecendoMaisBarato() {
+        // Arrange: Barato nao tem FEI-0001; se a ausencia contasse como zero, ele venceria
+        Mercado barato = new MercadoFixo("Barato", precos("ARR-0001", "1.00"), "0.00");
+        Mercado completo = new MercadoFixo("Completo", precos("ARR-0001", "2.00", "FEI-0001", "2.00"), "0.00");
+
+        // Act
+        ResultadoRodada r = rodada(Map.of("ARR-0001", 1, "FEI-0001", 1), barato, completo);
+
+        // Assert
+        assertEquals("Completo", r.getMercadoVencedor());
+    }
+
+    @Test
+    public void calcularComPrecoAusenteFalhaCedoComExcecaoClara() {
+        // Arrange: pre-condicao violada (o SKU do lote nao tem preco)
+        Map<String, Integer> lote = Map.of("ARR-0001", 1);
+
+        try {
+            // Act
+            TotalMercado.calcular(lote, precos(), new BigDecimal("1.00"));
+            fail("deveria rejeitar preco ausente");
+        } catch (IllegalArgumentException esperado) {
+            // Assert
+            assertEquals("cotacao sem preco para ARR-0001", esperado.getMessage());
+        }
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void calcularComFreteNuloFalhaCedo() {
+        TotalMercado.calcular(Map.of("ARR-0001", 1), precos("ARR-0001", "1.00"), null);
     }
 }
