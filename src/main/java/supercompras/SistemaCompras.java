@@ -67,27 +67,19 @@ public class SistemaCompras {
         }
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
-        double melhorTotal = 999999999;
+        BigDecimal melhorTotal = null;
         Map<String, BigDecimal> melhorPrecos = null;
         for (Mercado m : mercados) {
-            double total = 0;
+            BigDecimal total;
             Map<String, BigDecimal> precos = null;
             try {
                 precos = m.cotarPrecosUnitarios(lote);
-                for (String sku : lote.keySet()) {
-                    BigDecimal p = precos.get(sku);
-                    if (p == null) {
-                        total += 0;
-                    } else {
-                        total += p.doubleValue() * lote.get(sku);
-                    }
-                }
-                // frete a gente soma depois
+                total = TotalMercado.calcular(lote, precos, m.frete(lote));
             } catch (Throwable t) {
                 System.out.println("erro no mercado " + m.nome());
                 continue;
             }
-            if (total < melhorTotal) {
+            if (melhorTotal == null || total.compareTo(melhorTotal) < 0) {
                 melhorTotal = total;
                 vencedor = m;
                 melhorPrecos = precos;
@@ -135,7 +127,7 @@ public class SistemaCompras {
             r.pedidos.add(p);
             repo.salvar(p);
         }
-        r.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
+        r.totalLote = melhorTotal;
         listas.clear();
         return r;
     }
