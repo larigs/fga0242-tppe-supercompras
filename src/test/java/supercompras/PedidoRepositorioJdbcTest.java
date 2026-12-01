@@ -94,4 +94,29 @@ public class PedidoRepositorioJdbcTest {
         assertFalse(espia.tentaramFecharAConexao());
         assertFalse(banco.isClosed());
     }
+
+    // ---------------------------------------------------------------- RN-12: recursos
+
+    @Test
+    public void construtorFechaTodoStatementQueAbre() {
+        assertTrue("o construtor deveria usar o banco", espia.recursosCriados() > 0);
+        assertEquals(List.of(), espia.recursosAbertos());
+    }
+
+    @Test
+    public void salvarFechaTodoStatementQueAbre() {
+        repositorio.salvar(umPedido().comItem("LEI-0001", 1, "1.00").comItem("ARR-0002", 1, "2.00").criar());
+
+        assertEquals(List.of(), espia.recursosAbertos());
+    }
+
+    @Test
+    public void buscarFechaTodoStatementEResultSetQueAbre() {
+        repositorio.salvar(umPedido().doComprador("ana").comProtocolo("P1").criar());
+        repositorio.salvar(umPedido().doComprador("ana").comProtocolo("P2").criar());
+
+        repositorio.buscarPorComprador("ana");
+
+        assertEquals(List.of(), espia.recursosAbertos());
+    }
 }
