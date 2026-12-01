@@ -1,6 +1,7 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -109,22 +110,23 @@ public class SistemaCompras {
             p.setMercado(vencedor.nome());
             p.setProtocolo(protocolo);
             p.setItens(l);
-            double sub = 0;
+            BigDecimal sub = BigDecimal.ZERO.setScale(2);
             Map<String, BigDecimal> valores = new HashMap<>();
             for (String sku : l.keySet()) {
-                double v = melhorPrecos.get(sku).doubleValue() * l.get(sku);
-                v = Math.round(v * 100) / 100.0;
-                valores.put(sku, BigDecimal.valueOf(v));
-                sub += v;
+                BigDecimal v = TotalMercado.arredondar(melhorPrecos.get(sku).multiply(BigDecimal.valueOf(l.get(sku))));
+                valores.put(sku, v);
+                sub = sub.add(v);
             }
             p.setValoresPorSku(valores);
-            p.setSubtotal(BigDecimal.valueOf(sub));
-            double f = freteLote.doubleValue() / listas.size();
-            p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
-            p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
+            p.setSubtotal(sub);
+            // divisao igual do frete (legado); o maior resto e a RN-07 (pacote 5)
+            BigDecimal f = freteLote.divide(BigDecimal.valueOf(listas.size()), 2, RoundingMode.HALF_EVEN);
+            p.setFrete(f);
+            p.setTotal(sub.add(f));
             r.pedidos.add(p);
             repo.salvar(p);
         }
+        r.pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
         r.totalLote = melhorTotal;
         listas.clear();
         return r;
