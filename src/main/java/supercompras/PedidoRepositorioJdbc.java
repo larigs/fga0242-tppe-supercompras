@@ -1,11 +1,14 @@
 package supercompras;
 
+import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -92,7 +95,7 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         List<Pedido> r = new ArrayList<>();
         if (!ValidadorEntrada.compradorValido(compradorId)) {
             // RN-11: fora do formato RN-01 ninguém tem pedido; nem chega ao banco
-            return r;
+            return List.of();
         }
         try (PreparedStatement s = c.prepareStatement("SELECT * FROM pedido WHERE comprador_id = ?")) {
             s.setString(1, compradorId);
@@ -106,21 +109,25 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
                     p.setSubtotal(rs.getBigDecimal("subtotal"));
                     p.setFrete(rs.getBigDecimal("frete"));
                     p.setTotal(rs.getBigDecimal("total"));
+                    Map<String, Integer> itens = new LinkedHashMap<>();
+                    Map<String, BigDecimal> valores = new LinkedHashMap<>();
                     try (PreparedStatement s2 = c.prepareStatement("SELECT * FROM pedido_item WHERE pedido_id = ?")) {
                         s2.setString(1, p.getId());
                         try (ResultSet ri = s2.executeQuery()) {
                             while (ri.next()) {
-                                p.getItens().put(ri.getString("sku"), ri.getInt("quantidade"));
-                                p.getValoresPorSku().put(ri.getString("sku"), ri.getBigDecimal("valor"));
+                                itens.put(ri.getString("sku"), ri.getInt("quantidade"));
+                                valores.put(ri.getString("sku"), ri.getBigDecimal("valor"));
                             }
                         }
                     }
+                    p.setItens(Collections.unmodifiableMap(itens));
+                    p.setValoresPorSku(Collections.unmodifiableMap(valores));
                     r.add(p);
                 }
             }
         } catch (SQLException e) {
             throw new PersistenciaException("falha ao buscar pedidos", e);
         }
-        return r;
+        return Collections.unmodifiableList(r);
     }
 }
