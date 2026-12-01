@@ -39,9 +39,11 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     private static final String INSERIR_ITEM = "INSERT INTO pedido_item "
             + "(pedido_id, sku, quantidade, valor) VALUES (?, ?, ?, ?)";
 
-    private static final String BUSCAR_POR_COMPRADOR = "SELECT id, comprador_id, mercado, protocolo, "
-            + "subtotal, frete, total FROM pedido WHERE comprador_id = ?";
-    private static final String BUSCAR_ITENS = "SELECT sku, quantidade, valor FROM pedido_item WHERE pedido_id = ?";
+    /** Uma consulta só (em vez de uma por pedido): as linhas de um pedido vêm juntas, por id. */
+    private static final String BUSCAR_POR_COMPRADOR = "SELECT p.id, p.comprador_id, p.mercado, p.protocolo, "
+            + "p.subtotal, p.frete, p.total, i.sku, i.quantidade, i.valor "
+            + "FROM pedido p LEFT JOIN pedido_item i ON i.pedido_id = p.id "
+            + "WHERE p.comprador_id = ? ORDER BY p.id, i.sku";
 
     private final Connection conexao;
 
@@ -145,34 +147,36 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     }
 
     private List<Pedido> consultarPorComprador(String compradorId) throws SQLException {
-        List<Pedido> pedidos = new ArrayList<>();
         try (PreparedStatement consulta = conexao.prepareStatement(BUSCAR_POR_COMPRADOR)) {
             consulta.setString(1, compradorId);
             try (ResultSet linhas = consulta.executeQuery()) {
-                while (linhas.next()) {
-                    Pedido pedido = lerCabecalho(linhas);
-                    lerItens(pedido);
-                    pedidos.add(pedido);
-                }
+                return lerPedidos(linhas);
+            }
+        }
+    }
+
+    /** Agrupa as linhas (uma por item) em pedidos; as linhas de um mesmo pedido são vizinhas. */
+    private static List<Pedido> lerPedidos(ResultSet linhas) throws SQLException {
+        List<Pedido> pedidos = new ArrayList<>();
+        Pedido atual = null;
+        Map<String, Integer> itens = null;
+        Map<String, BigDecimal> valores = null;
+        while (linhas.next()) {
+            if (atual == null || !atual.getId().equals(linhas.getString("id"))) {
+                atual = lerCabecalho(linhas);
+                itens = new LinkedHashMap<>();
+                valores = new LinkedHashMap<>();
+                atual.setItens(Collections.unmodifiableMap(itens));
+                atual.setValoresPorSku(Collections.unmodifiableMap(valores));
+                pedidos.add(atual);
+            }
+            String sku = linhas.getString("sku");
+            if (sku != null) { // LEFT JOIN: pedido sem item vem com sku nulo
+                itens.put(sku, linhas.getInt("quantidade"));
+                valores.put(sku, linhas.getBigDecimal("valor"));
             }
         }
         return pedidos;
-    }
-
-    private void lerItens(Pedido pedido) throws SQLException {
-        Map<String, Integer> itens = new LinkedHashMap<>();
-        Map<String, BigDecimal> valores = new LinkedHashMap<>();
-        try (PreparedStatement consulta = conexao.prepareStatement(BUSCAR_ITENS)) {
-            consulta.setString(1, pedido.getId());
-            try (ResultSet linhas = consulta.executeQuery()) {
-                while (linhas.next()) {
-                    itens.put(linhas.getString("sku"), linhas.getInt("quantidade"));
-                    valores.put(linhas.getString("sku"), linhas.getBigDecimal("valor"));
-                }
-            }
-        }
-        pedido.setItens(Collections.unmodifiableMap(itens));
-        pedido.setValoresPorSku(Collections.unmodifiableMap(valores));
     }
 
     private static Pedido lerCabecalho(ResultSet linha) throws SQLException {
