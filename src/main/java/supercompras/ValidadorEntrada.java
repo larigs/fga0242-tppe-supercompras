@@ -34,9 +34,14 @@ final class ValidadorEntrada {
 
     /** @throws EntradaInvalidaException se o identificador viola a RN-01 */
     static void validarComprador(String compradorId) {
-        if (compradorId == null || !COMPRADOR.matcher(compradorId).matches()) {
+        if (!compradorValido(compradorId)) {
             throw new EntradaInvalidaException(MSG_COMPRADOR_INVALIDO);
         }
+    }
+
+    /** RN-01 como predicado, para quem precisa decidir sem lançar (ex.: a busca no repositório). */
+    static boolean compradorValido(String compradorId) {
+        return compradorId != null && COMPRADOR.matcher(compradorId).matches();
     }
 
     /**
