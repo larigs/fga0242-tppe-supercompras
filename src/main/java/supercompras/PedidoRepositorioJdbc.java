@@ -25,6 +25,43 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
     }
 
     public void salvar(Pedido p) {
+        try {
+            salvarEmTransacao(p);
+        } catch (SQLException e) {
+            throw new PersistenciaException("falha ao salvar pedido", e);
+        }
+    }
+
+    /** Pedido e itens: tudo ou nada. A conexão volta ao autocommit em que foi encontrada. */
+    private void salvarEmTransacao(Pedido p) throws SQLException {
+        boolean autoCommitOriginal = c.getAutoCommit();
+        c.setAutoCommit(false);
+        try {
+            inserir(p);
+            c.commit();
+        } catch (Throwable falha) {
+            // mesmo padrão que o try-with-resources gera: a falha original sobe intacta
+            // (inclusive Error) e o que der errado ao desfazer vira exceção suprimida
+            desfazer(falha, autoCommitOriginal);
+            throw falha;
+        }
+        c.setAutoCommit(autoCommitOriginal);
+    }
+
+    private void desfazer(Throwable falha, boolean autoCommitOriginal) {
+        try {
+            c.rollback();
+        } catch (SQLException e) {
+            falha.addSuppressed(e);
+        }
+        try {
+            c.setAutoCommit(autoCommitOriginal);
+        } catch (SQLException e) {
+            falha.addSuppressed(e);
+        }
+    }
+
+    private void inserir(Pedido p) throws SQLException {
         try (PreparedStatement s = c.prepareStatement(
                 "INSERT INTO pedido (id, comprador_id, mercado, protocolo, subtotal, frete, total) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?)")) {
@@ -46,8 +83,6 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
                     si.executeUpdate();
                 }
             }
-        } catch (SQLException e) {
-            throw new PersistenciaException("falha ao salvar pedido", e);
         }
     }
 
