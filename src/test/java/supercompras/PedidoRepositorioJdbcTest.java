@@ -2,6 +2,8 @@ package supercompras;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static supercompras.PedidoDeTeste.assertMesmoPedido;
 import static supercompras.PedidoDeTeste.umPedido;
@@ -189,6 +191,56 @@ public class PedidoRepositorioJdbcTest {
             assertEquals("id: " + invalido, List.of(), repositorio.buscarPorComprador(invalido));
         }
         assertEquals("barricada: id inválido não pode virar consulta", recursosAntes, espia.recursosCriados());
+    }
+
+    // ---------------------------------------------------------------- RN-12: nada é engolido
+
+    @Test
+    public void salvarDuasVezesOMesmoPedidoLancaPersistenciaComSqlExceptionComoCausa() {
+        Pedido pedido = umPedido().criar();
+        repositorio.salvar(pedido);
+
+        PersistenciaException e = assertThrows(PersistenciaException.class, () -> repositorio.salvar(pedido));
+
+        assertCausaSql(e);
+    }
+
+    @Test
+    public void falhaSqlNoMeioDoSalvarViraPersistenciaComAFalhaOriginalComoCausa() {
+        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+
+        PersistenciaException e = assertThrows(PersistenciaException.class,
+                () -> repositorio.salvar(umPedido().criar()));
+
+        assertCausaSql(e);
+        assertEquals("falha injetada pelo teste", e.getCause().getMessage());
+    }
+
+    @Test
+    public void buscarComBancoForaDoArLancaPersistenciaEmVezDeListaVazia() throws SQLException {
+        banco.close();
+
+        PersistenciaException e = assertThrows(PersistenciaException.class,
+                () -> repositorio.buscarPorComprador("ana"));
+
+        assertCausaSql(e);
+    }
+
+    @Test
+    public void construtorComBancoForaDoArLancaPersistencia() throws SQLException {
+        Connection fechada = DriverManager.getConnection("jdbc:h2:mem:fechada-" + UUID.randomUUID());
+        fechada.close();
+
+        PersistenciaException e = assertThrows(PersistenciaException.class,
+                () -> new PedidoRepositorioJdbc(fechada));
+
+        assertCausaSql(e);
+    }
+
+    private static void assertCausaSql(PersistenciaException e) {
+        assertTrue("causa deveria ser SQLException, foi " + e.getCause(), e.getCause() instanceof SQLException);
+        assertNotNull(e.getMessage());
+        assertFalse("mensagem em uma linha", e.getMessage().contains("\n"));
     }
 
     private int contarLinhas(String tabela) throws SQLException {
