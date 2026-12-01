@@ -79,7 +79,8 @@ public class SistemaCompras {
                 System.out.println("erro no mercado " + m.nome());
                 continue;
             }
-            if (melhorTotal == null || total.compareTo(melhorTotal) < 0) {
+            if (melhorTotal == null || total.compareTo(melhorTotal) < 0
+                    || (total.compareTo(melhorTotal) == 0 && m.nome().compareTo(vencedor.nome()) < 0)) {
                 melhorTotal = total;
                 vencedor = m;
                 melhorPrecos = precos;
