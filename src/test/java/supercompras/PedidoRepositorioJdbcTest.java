@@ -237,6 +237,93 @@ public class PedidoRepositorioJdbcTest {
         assertCausaSql(e);
     }
 
+    // ---------------------------------------------------------------- RN-12: transação e autocommit
+
+    @Test
+    public void falhaAoGravarItemNaoDeixaPedidoPelaMetade() throws SQLException {
+        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+
+        assertThrows(PersistenciaException.class, () -> repositorio.salvar(umPedido().criar()));
+
+        assertEquals("o cabeçalho do pedido tem que ser desfeito", 0, contarLinhas("pedido"));
+        assertEquals(0, contarLinhas("pedido_item"));
+    }
+
+    @Test
+    public void falhaNoSegundoItemDesfazOPrimeiroItemEOPedido() throws SQLException {
+        int[] insercoesDeItem = {0};
+        espia.falharQuandoSql(sql -> sql.contains("pedido_item") && ++insercoesDeItem[0] == 2);
+
+        assertThrows(PersistenciaException.class, () -> repositorio.salvar(
+                umPedido().comItem("LEI-0001", 1, "1.00").comItem("ARR-0002", 1, "2.00").criar()));
+
+        assertEquals(0, contarLinhas("pedido"));
+        assertEquals(0, contarLinhas("pedido_item"));
+    }
+
+    @Test
+    public void falhaNaoApagaPedidosJaSalvosAntes() throws SQLException {
+        repositorio.salvar(umPedido().doComprador("ana").criar());
+        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+
+        assertThrows(PersistenciaException.class, () -> repositorio.salvar(umPedido().doComprador("bia").criar()));
+
+        assertEquals(1, contarLinhas("pedido"));
+        assertEquals(1, repositorio.buscarPorComprador("ana").size());
+    }
+
+    @Test
+    public void autocommitLigadoVoltaLigadoDepoisDeSalvar() throws SQLException {
+        banco.setAutoCommit(true);
+
+        repositorio.salvar(umPedido().criar());
+
+        assertTrue(banco.getAutoCommit());
+    }
+
+    @Test
+    public void autocommitLigadoVoltaLigadoMesmoQuandoSalvarFalha() throws SQLException {
+        banco.setAutoCommit(true);
+        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+
+        assertThrows(PersistenciaException.class, () -> repositorio.salvar(umPedido().criar()));
+
+        assertTrue(banco.getAutoCommit());
+    }
+
+    @Test
+    public void autocommitDesligadoContinuaDesligadoDepoisDeSalvar() throws SQLException {
+        banco.setAutoCommit(false);
+
+        repositorio.salvar(umPedido().criar());
+
+        assertFalse(banco.getAutoCommit());
+    }
+
+    @Test
+    public void autocommitDesligadoContinuaDesligadoESemRastroQuandoSalvarFalha() throws SQLException {
+        banco.setAutoCommit(false);
+        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+
+        assertThrows(PersistenciaException.class, () -> repositorio.salvar(umPedido().criar()));
+
+        assertFalse(banco.getAutoCommit());
+        assertEquals("mesmo na mesma sessão, nada pela metade", 0, contarLinhas("pedido"));
+    }
+
+    @Test
+    public void falhaQueNaoESqlTambemDesfazEDevolveOAutocommitENaoEEngolida() throws SQLException {
+        banco.setAutoCommit(true);
+        Pedido pedidoQuebrado = umPedido().criar();
+        pedidoQuebrado.getItens().put("ARR-0002", null); // unboxing de null no meio da gravação dos itens
+
+        assertThrows(RuntimeException.class, () -> repositorio.salvar(pedidoQuebrado));
+
+        assertTrue(banco.getAutoCommit());
+        assertEquals(0, contarLinhas("pedido"));
+        assertEquals(0, contarLinhas("pedido_item"));
+    }
+
     private static void assertCausaSql(PersistenciaException e) {
         assertTrue("causa deveria ser SQLException, foi " + e.getCause(), e.getCause() instanceof SQLException);
         assertNotNull(e.getMessage());
