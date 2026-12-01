@@ -129,4 +129,33 @@ public class DinheiroTest {
         assertEquals("Alfa", r.getMercadoVencedor());
         assertEquals(new BigDecimal("2.00"), r.getTotalLote());
     }
+
+    // ---------- RN-06: desempate ----------
+
+    @Test
+    public void empateNoTotalVenceOMenorNomeMesmoInformadoDepois() {
+        // Arrange: mesmo total (5,00 + 1,00 = 6,00); Beta vem antes na lista de mercados
+        Mercado beta = new MercadoFixo("Beta", precos("ARR-0001", "5.00"), "1.00");
+        Mercado alfa = new MercadoFixo("Alfa", precos("ARR-0001", "5.00"), "1.00");
+
+        // Act
+        ResultadoRodada r = rodada(Map.of("ARR-0001", 1), beta, alfa);
+
+        // Assert
+        assertEquals("Alfa", r.getMercadoVencedor());
+    }
+
+    @Test
+    public void empateSoDepoisDeArredondarTambemUsaONome() {
+        // Arrange: precos crus diferentes, mas iguais depois do arredondamento da RN-05
+        //   Zeta: 1,004 -> 1,00     Gama: 0,996 -> 1,00   (total 1,00 para os dois)
+        Mercado zeta = new MercadoFixo("Zeta", precos("ARR-0001", "1.004"), "0.00");
+        Mercado gama = new MercadoFixo("Gama", precos("ARR-0001", "0.996"), "0.00");
+
+        // Act
+        ResultadoRodada r = rodada(Map.of("ARR-0001", 1), zeta, gama);
+
+        // Assert
+        assertEquals("Gama", r.getMercadoVencedor());
+    }
 }
