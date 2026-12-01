@@ -207,7 +207,7 @@ public class PedidoRepositorioJdbcTest {
 
     @Test
     public void falhaSqlNoMeioDoSalvarViraPersistenciaComAFalhaOriginalComoCausa() {
-        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+        espia.falharQuandoSql(sql -> sql.startsWith("INSERT INTO pedido_item"));
 
         PersistenciaException e = assertThrows(PersistenciaException.class,
                 () -> repositorio.salvar(umPedido().criar()));
@@ -241,7 +241,7 @@ public class PedidoRepositorioJdbcTest {
 
     @Test
     public void falhaAoGravarItemNaoDeixaPedidoPelaMetade() throws SQLException {
-        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+        espia.falharQuandoSql(sql -> sql.startsWith("INSERT INTO pedido_item"));
 
         assertThrows(PersistenciaException.class, () -> repositorio.salvar(umPedido().criar()));
 
@@ -252,7 +252,7 @@ public class PedidoRepositorioJdbcTest {
     @Test
     public void falhaNoSegundoItemDesfazOPrimeiroItemEOPedido() throws SQLException {
         int[] insercoesDeItem = {0};
-        espia.falharQuandoSql(sql -> sql.contains("pedido_item") && ++insercoesDeItem[0] == 2);
+        espia.falharQuandoSql(sql -> sql.startsWith("INSERT INTO pedido_item") && ++insercoesDeItem[0] == 2);
 
         assertThrows(PersistenciaException.class, () -> repositorio.salvar(
                 umPedido().comItem("LEI-0001", 1, "1.00").comItem("ARR-0002", 1, "2.00").criar()));
@@ -264,7 +264,7 @@ public class PedidoRepositorioJdbcTest {
     @Test
     public void falhaNaoApagaPedidosJaSalvosAntes() throws SQLException {
         repositorio.salvar(umPedido().doComprador("ana").criar());
-        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+        espia.falharQuandoSql(sql -> sql.startsWith("INSERT INTO pedido_item"));
 
         assertThrows(PersistenciaException.class, () -> repositorio.salvar(umPedido().doComprador("bia").criar()));
 
@@ -284,7 +284,7 @@ public class PedidoRepositorioJdbcTest {
     @Test
     public void autocommitLigadoVoltaLigadoMesmoQuandoSalvarFalha() throws SQLException {
         banco.setAutoCommit(true);
-        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+        espia.falharQuandoSql(sql -> sql.startsWith("INSERT INTO pedido_item"));
 
         assertThrows(PersistenciaException.class, () -> repositorio.salvar(umPedido().criar()));
 
@@ -303,7 +303,7 @@ public class PedidoRepositorioJdbcTest {
     @Test
     public void autocommitDesligadoContinuaDesligadoESemRastroQuandoSalvarFalha() throws SQLException {
         banco.setAutoCommit(false);
-        espia.falharQuandoSql(sql -> sql.contains("pedido_item"));
+        espia.falharQuandoSql(sql -> sql.startsWith("INSERT INTO pedido_item"));
 
         assertThrows(PersistenciaException.class, () -> repositorio.salvar(umPedido().criar()));
 
