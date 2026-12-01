@@ -158,4 +158,83 @@ public class DinheiroTest {
         // Assert
         assertEquals("Gama", r.getMercadoVencedor());
     }
+
+    // ---------- RN-09: valores e formato do resultado ----------
+
+    private static ResultadoRodada rodadaComTresCompradores() {
+        Mercado alfa = new MercadoFixo("Alfa", precos("ARR-0001", "2.00", "FEI-0001", "3.00"), "6.00");
+        SistemaCompras sistema = new SistemaCompras(List.of(alfa), new RepositorioEmMemoria());
+        // enviados fora da ordem alfabetica
+        sistema.receberLista("caio", Map.of("ARR-0001", 1));
+        sistema.receberLista("ana", Map.of("ARR-0001", 2, "FEI-0001", 1));
+        sistema.receberLista("bia", Map.of("FEI-0001", 3));
+        return sistema.fecharRodada();
+    }
+
+    @Test
+    public void pedidosVemOrdenadosPorComprador() {
+        // Act
+        ResultadoRodada r = rodadaComTresCompradores();
+
+        // Assert
+        List<String> ordem = new ArrayList<>();
+        for (Pedido p : r.getPedidos()) {
+            ordem.add(p.getCompradorId());
+        }
+        assertEquals(List.of("ana", "bia", "caio"), ordem);
+    }
+
+    @Test
+    public void idDoPedidoEProtocoloHifenComprador() {
+        // Act
+        ResultadoRodada r = rodadaComTresCompradores();
+
+        // Assert
+        for (Pedido p : r.getPedidos()) {
+            assertEquals("PROT-Alfa-" + p.getCompradorId(), p.getId());
+        }
+    }
+
+    @Test
+    public void todoValorMonetarioTemEscalaExatamenteDois() {
+        // Act: precos e frete redondos (2,00 / 3,00 / 6,00) sao os que o legado
+        // devolvia com escala 1 (ex.: 2.0)
+        ResultadoRodada r = rodadaComTresCompradores();
+
+        // Assert
+        assertEquals(2, r.getTotalLote().scale());
+        for (Pedido p : r.getPedidos()) {
+            for (BigDecimal valor : p.getValoresPorSku().values()) {
+                assertEquals(2, valor.scale());
+            }
+            assertEquals(2, p.getSubtotal().scale());
+            assertEquals(2, p.getFrete().scale());
+            assertEquals(2, p.getTotal().scale());
+        }
+    }
+
+    @Test
+    public void subtotalESomaDosValoresETotalESubtotalMaisFrete() {
+        // Act
+        ResultadoRodada r = rodadaComTresCompradores();
+
+        // Assert
+        for (Pedido p : r.getPedidos()) {
+            BigDecimal soma = BigDecimal.ZERO.setScale(2);
+            for (BigDecimal valor : p.getValoresPorSku().values()) {
+                soma = soma.add(valor);
+            }
+            assertEquals(soma, p.getSubtotal());
+            assertEquals(p.getSubtotal().add(p.getFrete()), p.getTotal());
+        }
+    }
+
+    @Test
+    public void totalDoLoteEOTotalDoVencedorPelaRn05() {
+        // Act: lote = 3 x 2,00 + 4 x 3,00 = 18,00; frete 6,00
+        ResultadoRodada r = rodadaComTresCompradores();
+
+        // Assert
+        assertEquals(new BigDecimal("24.00"), r.getTotalLote());
+    }
 }
