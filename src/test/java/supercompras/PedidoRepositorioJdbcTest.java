@@ -179,6 +179,18 @@ public class PedidoRepositorioJdbcTest {
         assertEquals(1, contarLinhas("pedido_item"));
     }
 
+    @Test
+    public void idForaDoFormatoDevolveListaVaziaSemNemConsultarOBanco() {
+        repositorio.salvar(umPedido().doComprador("ana").criar());
+        int recursosAntes = espia.recursosCriados();
+
+        for (String invalido : new String[] {null, "", "  ", "ANA", "ana\n", "ana ", "an", "ána",
+                "a".repeat(31), "x' OR '1'='1", "_ana"}) {
+            assertEquals("id: " + invalido, List.of(), repositorio.buscarPorComprador(invalido));
+        }
+        assertEquals("barricada: id inválido não pode virar consulta", recursosAntes, espia.recursosCriados());
+    }
+
     private int contarLinhas(String tabela) throws SQLException {
         try (java.sql.Statement s = banco.createStatement();
                 java.sql.ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM " + tabela)) {
