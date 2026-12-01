@@ -11,19 +11,34 @@ import java.util.Map;
  */
 final class TotalMercado {
 
+    static final int CASAS_DE_DINHEIRO = 2;
+
     private TotalMercado() {
     }
 
     static BigDecimal arredondar(BigDecimal valor) {
-        return valor.setScale(2, RoundingMode.HALF_EVEN);
+        return valor.setScale(CASAS_DE_DINHEIRO, RoundingMode.HALF_EVEN);
     }
 
+    /**
+     * Pre-condicao: a cotacao ja passou pela RN-04 (todo SKU do lote tem preco e o
+     * frete nao e nulo). Se vier quebrada, falha cedo com IllegalArgumentException,
+     * que desqualifica o mercado em vez de gerar um total errado.
+     */
     static BigDecimal calcular(Map<String, Integer> lote, Map<String, BigDecimal> precos, BigDecimal frete) {
+        if (frete == null) {
+            throw new IllegalArgumentException("cotacao sem frete");
+        }
         BigDecimal total = arredondar(frete);
         for (Map.Entry<String, Integer> linha : lote.entrySet()) {
             BigDecimal preco = precos.get(linha.getKey());
+            if (preco == null) {
+                throw new IllegalArgumentException("cotacao sem preco para " + linha.getKey());
+            }
             total = total.add(arredondar(preco.multiply(BigDecimal.valueOf(linha.getValue()))));
         }
+        // pos-condicao: soma de valores com 2 casas continua com 2 casas
+        assert total.scale() == CASAS_DE_DINHEIRO : "total fora da escala de dinheiro";
         return total;
     }
 
