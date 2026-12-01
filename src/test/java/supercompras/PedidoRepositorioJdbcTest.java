@@ -119,4 +119,71 @@ public class PedidoRepositorioJdbcTest {
 
         assertEquals(List.of(), espia.recursosAbertos());
     }
+
+    // ---------------------------------------------------------------- RN-11: dados literais e injeção
+
+    @Test
+    public void mercadoComAspasPontoEVirgulaESqlVoltaIdentico() throws SQLException {
+        String mercadoHostil = "Mercado d'Ana\"; DROP TABLE pedido; --";
+        Pedido pedido = umPedido().doMercado(mercadoHostil).criar();
+
+        repositorio.salvar(pedido);
+        List<Pedido> achados = repositorio.buscarPorComprador("ana");
+
+        assertEquals(1, achados.size());
+        assertMesmoPedido(pedido, achados.get(0));
+        assertEquals("a tabela tem que continuar lá", 1, contarLinhas("pedido"));
+    }
+
+    @Test
+    public void protocoloComAspasEComentarioSqlVoltaIdentico() {
+        String protocoloHostil = "X'); DELETE FROM pedido_item; /*";
+        Pedido pedido = umPedido().comProtocolo(protocoloHostil).criar();
+
+        repositorio.salvar(pedido);
+        List<Pedido> achados = repositorio.buscarPorComprador("ana");
+
+        assertEquals(1, achados.size());
+        assertMesmoPedido(pedido, achados.get(0));
+    }
+
+    @Test
+    public void textoComUnicodeEControleVoltaIdentico() {
+        Pedido pedido = umPedido().doMercado("Pão & Açúcar é 🛒\ttab").comProtocolo("Ω-١٢٣").criar();
+
+        repositorio.salvar(pedido);
+
+        assertMesmoPedido(pedido, repositorio.buscarPorComprador("ana").get(0));
+    }
+
+    @Test
+    public void injecaoNaBuscaNaoDevolvePedidosDeOutros() {
+        repositorio.salvar(umPedido().doComprador("ana").criar());
+        repositorio.salvar(umPedido().doComprador("bia").criar());
+
+        assertEquals(List.of(), repositorio.buscarPorComprador("x' OR '1'='1"));
+        assertEquals(List.of(), repositorio.buscarPorComprador("ana' --"));
+    }
+
+    @Test
+    public void injecaoNaBuscaNaoAlteraOBanco() throws SQLException {
+        repositorio.salvar(umPedido().doComprador("ana").criar());
+
+        try {
+            repositorio.buscarPorComprador("x'; DELETE FROM pedido; --");
+        } catch (EntradaInvalidaException permitida) {
+            // RN-11 permite lançar; o que não pode é alterar o banco
+        }
+
+        assertEquals(1, contarLinhas("pedido"));
+        assertEquals(1, contarLinhas("pedido_item"));
+    }
+
+    private int contarLinhas(String tabela) throws SQLException {
+        try (java.sql.Statement s = banco.createStatement();
+                java.sql.ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM " + tabela)) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
 }
