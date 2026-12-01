@@ -100,7 +100,6 @@ public class SistemaCompras {
             freteLote = vencedor.frete(lote);
         } catch (Exception e) {
         }
-        double totalLote = 0;
         // divide entre os compradores
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
@@ -123,7 +122,6 @@ public class SistemaCompras {
             double f = freteLote.doubleValue() / listas.size();
             p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
             p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
-            totalLote += sub + f;
             r.pedidos.add(p);
             repo.salvar(p);
         }
