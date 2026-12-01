@@ -193,6 +193,46 @@ public class PedidoRepositorioJdbcTest {
         assertEquals("barricada: id inválido não pode virar consulta", recursosAntes, espia.recursosCriados());
     }
 
+    @Test
+    public void nomeDeMercadoEProtocoloLongosVoltamIdenticos() {
+        // texto de sistema externo não tem tamanho combinado: não pode ser truncado nem recusado
+        String mercadoLongo = "Mercado ".repeat(200);
+        String protocoloLongo = "P".repeat(500);
+        Pedido pedido = umPedido().doMercado(mercadoLongo).comProtocolo(protocoloLongo).criar();
+
+        repositorio.salvar(pedido);
+
+        assertMesmoPedido(pedido, repositorio.buscarPorComprador("ana").get(0));
+    }
+
+    // ---------------------------------------------------------------- RN-12: imutabilidade
+
+    @Test(expected = UnsupportedOperationException.class)
+    public void listaDevolvidaPelaBuscaNaoPodeSerAlterada() {
+        repositorio.salvar(umPedido().criar());
+
+        repositorio.buscarPorComprador("ana").clear();
+    }
+
+    @Test(expected = UnsupportedOperationException.class)
+    public void listaVaziaDevolvidaPelaBuscaNaoPodeSerAlterada() {
+        repositorio.buscarPorComprador("ana").add(umPedido().criar());
+    }
+
+    @Test(expected = UnsupportedOperationException.class)
+    public void itensDoPedidoLidoNaoPodemSerAlterados() {
+        repositorio.salvar(umPedido().criar());
+
+        repositorio.buscarPorComprador("ana").get(0).getItens().put("LEI-0001", 999);
+    }
+
+    @Test(expected = UnsupportedOperationException.class)
+    public void valoresDoPedidoLidoNaoPodemSerAlterados() {
+        repositorio.salvar(umPedido().criar());
+
+        repositorio.buscarPorComprador("ana").get(0).getValoresPorSku().clear();
+    }
+
     // ---------------------------------------------------------------- RN-12: nada é engolido
 
     @Test
