@@ -70,12 +70,15 @@ public class SistemaCompras {
         Mercado vencedor = null;
         BigDecimal melhorTotal = null;
         Map<String, BigDecimal> melhorPrecos = null;
+        BigDecimal melhorFrete = null;
         for (Mercado m : mercados) {
             BigDecimal total;
             Map<String, BigDecimal> precos = null;
+            BigDecimal frete;
             try {
                 precos = m.cotarPrecosUnitarios(lote);
-                total = TotalMercado.calcular(lote, precos, m.frete(lote));
+                frete = m.frete(lote);
+                total = TotalMercado.calcular(lote, precos, frete);
             } catch (Throwable t) {
                 System.out.println("erro no mercado " + m.nome());
                 continue;
@@ -84,6 +87,7 @@ public class SistemaCompras {
                 melhorTotal = total;
                 vencedor = m;
                 melhorPrecos = precos;
+                melhorFrete = frete;
             }
         }
         // compra
@@ -96,11 +100,6 @@ public class SistemaCompras {
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = vencedor.nome();
         r.protocolo = protocolo;
-        BigDecimal freteLote = null;
-        try {
-            freteLote = vencedor.frete(lote);
-        } catch (Exception e) {
-        }
         // RN-07: a linha de cada SKU do lote e repartida entre quem pediu o SKU,
         // pela quantidade pedida (maior resto)
         Map<String, Map<String, BigDecimal>> valoresPorComprador = new HashMap<>();
@@ -120,7 +119,9 @@ public class SistemaCompras {
                 valoresPorComprador.get(parte.getKey()).put(sku, parte.getValue());
             }
         }
-        // RN-07: o frete e repartido pelo subtotal de cada comprador (maior resto)
+        // RN-07: o frete e repartido pelo subtotal de cada comprador (maior resto).
+        // E o mesmo frete da cotacao que entrou no total do lote: pedir de novo ao
+        // mercado poderia trazer outro valor e quebrar a soma exata.
         Map<String, BigDecimal> subtotais = new HashMap<>();
         Map<String, BigInteger> subtotaisEmCentavos = new HashMap<>();
         for (String c : listas.keySet()) {
@@ -131,7 +132,7 @@ public class SistemaCompras {
             subtotais.put(c, sub);
             subtotaisEmCentavos.put(c, Fracionamento.centavos(sub));
         }
-        Map<String, BigDecimal> fretes = Fracionamento.repartir(TotalMercado.arredondar(freteLote), subtotaisEmCentavos);
+        Map<String, BigDecimal> fretes = Fracionamento.repartir(TotalMercado.arredondar(melhorFrete), subtotaisEmCentavos);
         // monta um pedido por comprador
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
