@@ -50,6 +50,32 @@ public class FracionamentoTest {
         }
     }
 
+    /** Mercado hostil: cobra 1,00 de frete na primeira chamada e 5,00 nas seguintes. */
+    private static final class MercadoQueMudaOFrete implements Mercado {
+        private int chamadasDeFrete;
+
+        @Override
+        public String nome() {
+            return "Instavel";
+        }
+
+        @Override
+        public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+            return precos("ARR-0001", "1.00");
+        }
+
+        @Override
+        public BigDecimal frete(Map<String, Integer> itens) {
+            chamadasDeFrete++;
+            return new BigDecimal(chamadasDeFrete == 1 ? "1.00" : "5.00");
+        }
+
+        @Override
+        public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precosUnitarios) {
+            return "PROT-Instavel";
+        }
+    }
+
     /** Repositorio em memoria: so guarda os pedidos. */
     private static final class RepositorioEmMemoria implements PedidoRepositorio {
         private final List<Pedido> pedidos = new ArrayList<>();
@@ -236,6 +262,28 @@ public class FracionamentoTest {
             somaDosTotais = somaDosTotais.add(p.getTotal());
         }
         assertEquals(new BigDecimal("4.33"), r.getTotalLote());
+        assertEquals(r.getTotalLote(), somaDosTotais);
+    }
+
+    // ---------- Blindagem do pacote 5: testes de ataque ----------
+
+    @Test
+    public void mercadoQueMudaOFreteDepoisDaCotacaoNaoQuebraASomaExata() {
+        // Arrange: o total do lote usa o frete da cotacao (1,00); se o sistema pedir
+        // o frete de novo, o mercado devolve 5,00
+        SistemaCompras sistema = sistemaCom(new MercadoQueMudaOFrete());
+        sistema.receberLista("ana", Map.of("ARR-0001", 1));
+        sistema.receberLista("bia", Map.of("ARR-0001", 2));
+
+        // Act
+        ResultadoRodada r = sistema.fecharRodada();
+
+        // Assert: 3,00 + 1,00 = 4,00, e o frete repartido e o mesmo 1,00
+        BigDecimal somaDosTotais = BigDecimal.ZERO.setScale(2);
+        for (Pedido p : r.getPedidos()) {
+            somaDosTotais = somaDosTotais.add(p.getTotal());
+        }
+        assertEquals(new BigDecimal("4.00"), r.getTotalLote());
         assertEquals(r.getTotalLote(), somaDosTotais);
     }
 }
