@@ -2,7 +2,6 @@ package supercompras;
 
 import java.math.BigDecimal;
 import java.math.BigInteger;
-import java.math.RoundingMode;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -121,7 +120,19 @@ public class SistemaCompras {
                 valoresPorComprador.get(parte.getKey()).put(sku, parte.getValue());
             }
         }
-        // divide entre os compradores
+        // RN-07: o frete e repartido pelo subtotal de cada comprador (maior resto)
+        Map<String, BigDecimal> subtotais = new HashMap<>();
+        Map<String, BigInteger> subtotaisEmCentavos = new HashMap<>();
+        for (String c : listas.keySet()) {
+            BigDecimal sub = BigDecimal.ZERO.setScale(2);
+            for (BigDecimal v : valoresPorComprador.get(c).values()) {
+                sub = sub.add(v);
+            }
+            subtotais.put(c, sub);
+            subtotaisEmCentavos.put(c, Fracionamento.centavos(sub));
+        }
+        Map<String, BigDecimal> fretes = Fracionamento.repartir(TotalMercado.arredondar(freteLote), subtotaisEmCentavos);
+        // monta um pedido por comprador
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
             Pedido p = new Pedido();
@@ -130,17 +141,10 @@ public class SistemaCompras {
             p.setMercado(vencedor.nome());
             p.setProtocolo(protocolo);
             p.setItens(l);
-            BigDecimal sub = BigDecimal.ZERO.setScale(2);
-            Map<String, BigDecimal> valores = valoresPorComprador.get(c);
-            for (BigDecimal v : valores.values()) {
-                sub = sub.add(v);
-            }
-            p.setValoresPorSku(valores);
-            p.setSubtotal(sub);
-            // divisao igual do frete (legado); o maior resto e a RN-07 (pacote 5)
-            BigDecimal f = freteLote.divide(BigDecimal.valueOf(listas.size()), 2, RoundingMode.HALF_EVEN);
-            p.setFrete(f);
-            p.setTotal(sub.add(f));
+            p.setValoresPorSku(valoresPorComprador.get(c));
+            p.setSubtotal(subtotais.get(c));
+            p.setFrete(fretes.get(c));
+            p.setTotal(subtotais.get(c).add(fretes.get(c)));
             r.pedidos.add(p);
             repo.salvar(p);
         }
