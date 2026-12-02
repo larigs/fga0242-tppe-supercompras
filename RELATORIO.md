@@ -64,3 +64,38 @@ Não revalidamos preço mínimo (0,01), frete negativo nem nome do mercado em `T
 
 ### Decisões e limitações
 O frete ainda é dividido em partes iguais entre os compradores (comportamento do legado convertido para `BigDecimal`); o método do maior resto é a RN-07 (pacote 5), então a soma dos totais dos pedidos pode diferir do `totalLote` em centavos até a RN-07 entrar. O frete é pedido ao mercado dentro do laço de cotação e de novo depois da compra; quando o pacote 3 guardar a cotação validada (preços e frete), o segundo pedido deve sair.
+
+## Pacote 5 (Fracionamento: RN-07)
+
+### Arquitetura do fracionamento
+Antes: `fecharRodada` calculava o valor de cada comprador com o preço vezes a quantidade dele, arredondado por comprador (a soma dos pedidos podia passar ou faltar centavos em relação à linha do lote), dividia o frete em partes iguais e pedia o frete ao mercado uma segunda vez depois da compra, dentro de um `catch` vazio. Depois: `Fracionamento` (classe de pacote, fora do contrato) faz os três passos da RN-07: `valoresPorSku` (a linha do lote de cada SKU é repartida pela quantidade pedida), `subtotais` e `fretes` (o frete arredondado é repartido pelo subtotal). Os dois usam `repartir(valor, pesos)`, o método do maior resto em centavos (`BigInteger`): parte inteira, resto, sobra entregue um a um ao maior resto e, no empate, ao menor `compradorId`. O frete repartido é o mesmo da cotação vencedora (`melhorFrete`), guardado junto com os preços. `fecharRodada` só chama esses métodos e monta os pedidos.
+
+### Smells e refatorações
+| # | Smell | Refatoração | Teste que protegeu | Commit |
+|---|---|---|---|---|
+| 1 | Código duplicado (`arredondar(preço × quantidade)` em `TotalMercado.calcular` e no fracionamento) | Extract Method (`TotalMercado.valorDaLinha`) | testes da RN-05 (`DinheiroTest`) e da RN-07 (`FracionamentoTest`) | 1beed54 |
+| 2 | Método longo e responsabilidades misturadas (`fecharRodada` cotava, comprava, fracionava e montava pedidos) | Extract Method e Move Method (`Fracionamento.valoresPorSku`, `subtotais`, `fretes`) | `FracionamentoTest` inteiro, `subtotalESomaDosValoresETotalESubtotalMaisFrete` | 547e44d |
+
+### TDD
+| Regra | Teste(s) | Vermelho (`test:`) | Verde (`feat:`/`fix:`) | Refatoração |
+|---|---|---|---|---|
+| RN-07 (valor por SKU) | `linhaDoSkuERepartidaPeloMaiorRestoComoNoApendice`, `centavoQueSobraVaiParaQuemTemMaiorRestoMesmoComIdentificadorMaior`, `empateDeRestoDaOCentavoAoMenorIdentificadorEmQualquerOrdem`, `somaDosValoresDeCadaSkuEExatamenteALinhaDoLote` | afe9542 | d08168b | 1beed54, 547e44d |
+| RN-07 (frete) | `freteERepartidoProporcionalAoSubtotal`, `empateDeRestoNoFreteDaOCentavoAoMenorIdentificador`, `somaDosTotaisDosPedidosEExatamenteOTotalDoLote` | a48c5c8 | 14f478e | 547e44d |
+| RN-07 (frete da cotação) | `mercadoQueMudaOFreteDepoisDaCotacaoNaoQuebraASomaExata` | 165da81 | 38bd4d0 | (não precisou) |
+| RN-07 (pré-condições) | `repartirValorComMaisDeDuasCasasFalhaCedoComExcecaoClara`, `repartirValorNegativoFalhaCedo`, `repartirSemNenhumPesoPositivoFalhaCedo`, `repartirComPesoNegativoFalhaCedo` | 40b9e6d | 1de0f6a | (não precisou) |
+
+`linhaDoSkuERepartidaPeloMaiorRestoComoNoApendice` já passava no commit vermelho (no exemplo do apêndice o arredondamento por comprador coincide com o maior resto): fica como teste de caracterização. `loteDeValorAltoERepartidoSemEstouroNemCentavoPerdido` também já passava, porque `repartir` nasceu com `BigInteger`; é o teste que ataca essa escolha.
+
+### Defesas
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Pré-condição com falha cedo (`IllegalArgumentException` com mensagem) | `Fracionamento.repartir` | valor fora da escala 2, valor negativo, peso negativo, nenhum peso positivo | `repartirValorComMaisDeDuasCasasFalhaCedoComExcecaoClara`, `repartirValorNegativoFalhaCedo`, `repartirComPesoNegativoFalhaCedo`, `repartirSemNenhumPesoPositivoFalhaCedo` | um laço sobre os pesos |
+| Asserção de pós-condição (soma das partes igual ao valor) | `Fracionamento.repartir` | erro interno no algoritmo | coberta pelos testes da RN-07 rodando com `-ea` | nenhum em produção (assert desligado por padrão) |
+| Aritmética inteira em centavos sem estouro (`BigInteger`) | `Fracionamento.repartir` | lote de valor alto (centavos × subtotal passa de 10^20) | `loteDeValorAltoERepartidoSemEstouroNemCentavoPerdido` | contas mais lentas que `long`, irrelevante no tamanho do lote |
+| Um só frete por rodada (não perguntar duas vezes ao sistema externo) | `fecharRodada` (`melhorFrete`) | mercado que muda o frete depois da cotação | `mercadoQueMudaOFreteDepoisDaCotacaoNaoQuebraASomaExata` | nenhum (uma chamada a menos ao mercado) |
+
+### Onde não aplicamos defesa
+`valoresPorSku` não revalida quantidades nem preços: as listas já passaram pela barricada (RN-02) e a cotação é validada na RN-04 (pacote 3). Os mapas recebidos por `Fracionamento` não são copiados: vêm de dentro do sistema, não do chamador. O desempate usa `String.compareTo` e não `Collator`: pela RN-01 o identificador só tem ASCII minúsculo, dígitos, `_`, `.` e `-`, então a ordem de `String` já é a ordem pedida. A pós-condição usa `assert` e não exceção, porque falhar nela é bug do próprio método, não entrada ruim.
+
+### Decisões e limitações
+Para o frete repartido ser o mesmo que entrou no `totalLote`, o laço de cotação passou a guardar o frete do vencedor (`melhorFrete`); isso resolve a limitação registrada no pacote 4 e encosta no código do pacote 3, que deve manter esse valor quando guardar a cotação validada. Com preço mínimo de 0,01 (RN-04), todo comprador tem subtotal de pelo menos 1 centavo, então a pré-condição "nenhum peso positivo" não dispara no fluxo normal; enquanto a RN-04 não estiver pronta, um mercado com todos os preços zerados faz `fecharRodada` lançar `IllegalArgumentException`. Os mapas de `getValoresPorSku()` ainda são `HashMap` mutáveis: a imutabilidade dos objetos devolvidos é a RN-12 (pacote 7).
