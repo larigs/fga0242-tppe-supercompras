@@ -177,4 +177,65 @@ public class FracionamentoTest {
         assertEquals(new BigDecimal("1.00"), somaPorSku.get("ARR-0001"));
         assertEquals(new BigDecimal("2.33"), somaPorSku.get("FEI-0001"));
     }
+
+    // ---------- RN-07: frete ----------
+
+    @Test
+    public void freteERepartidoProporcionalAoSubtotal() {
+        // Arrange: subtotais ana 1,00 e bia 2,00; frete 1,00 (100 centavos)
+        //   ana: 100 x 100 / 300 = 33, resto 100     bia: 100 x 200 / 300 = 66, resto 200
+        Mercado alfa = new MercadoFixo("Alfa", precos("ARR-0001", "1.00"), "1.00");
+        SistemaCompras sistema = sistemaCom(alfa);
+        sistema.receberLista("ana", Map.of("ARR-0001", 1));
+        sistema.receberLista("bia", Map.of("ARR-0001", 2));
+
+        // Act
+        ResultadoRodada r = sistema.fecharRodada();
+
+        // Assert: bia paga o dobro do frete de ana e leva o centavo que sobra
+        assertEquals(new BigDecimal("0.33"), pedidoDe(r, "ana").getFrete());
+        assertEquals(new BigDecimal("0.67"), pedidoDe(r, "bia").getFrete());
+        assertEquals(new BigDecimal("1.33"), pedidoDe(r, "ana").getTotal());
+        assertEquals(new BigDecimal("2.67"), pedidoDe(r, "bia").getTotal());
+    }
+
+    @Test
+    public void empateDeRestoNoFreteDaOCentavoAoMenorIdentificador() {
+        // Arrange: tres subtotais de 1,00 e frete de 1,00 (33 cada, resto igual);
+        // listas enviadas fora da ordem alfabetica
+        Mercado alfa = new MercadoFixo("Alfa", precos("ARR-0001", "1.00"), "1.00");
+        SistemaCompras sistema = sistemaCom(alfa);
+        sistema.receberLista("caio", Map.of("ARR-0001", 1));
+        sistema.receberLista("bia", Map.of("ARR-0001", 1));
+        sistema.receberLista("ana", Map.of("ARR-0001", 1));
+
+        // Act
+        ResultadoRodada r = sistema.fecharRodada();
+
+        // Assert
+        assertEquals(new BigDecimal("0.34"), pedidoDe(r, "ana").getFrete());
+        assertEquals(new BigDecimal("0.33"), pedidoDe(r, "bia").getFrete());
+        assertEquals(new BigDecimal("0.33"), pedidoDe(r, "caio").getFrete());
+    }
+
+    @Test
+    public void somaDosTotaisDosPedidosEExatamenteOTotalDoLote() {
+        // Arrange: linhas 1,00 (ARR-0001) e 2,33 (FEI-0001), frete 1,00
+        Mercado alfa = new MercadoFixo("Alfa", precos("ARR-0001", "0.335", "FEI-0001", "0.333"), "1.00");
+        SistemaCompras sistema = sistemaCom(alfa);
+        sistema.receberLista("ana", Map.of("ARR-0001", 1, "FEI-0001", 2));
+        sistema.receberLista("bia", Map.of("ARR-0001", 1));
+        sistema.receberLista("caio", Map.of("ARR-0001", 1, "FEI-0001", 5));
+
+        // Act
+        ResultadoRodada r = sistema.fecharRodada();
+
+        // Assert: 1,00 + 2,33 + 1,00 = 4,33, sem criar nem perder centavo
+        BigDecimal somaDosTotais = BigDecimal.ZERO.setScale(2);
+        for (Pedido p : r.getPedidos()) {
+            somaDosTotais = somaDosTotais.add(p.getTotal());
+        }
+        assertEquals(new BigDecimal("4.33"), r.getTotalLote());
+        assertEquals(r.getTotalLote(), somaDosTotais);
+    }
 }
