@@ -91,13 +91,36 @@ Smells do trecho (candidatos aos "dois smells com antes e depois" do pacote 6):
         -> [PACOTE 6: compra com fail-over] -> pacote 5 (fracionamento) -> [PACOTE 6: gravar] -> pacote 7 (JDBC)
 ```
 
-- **De quem recebemos**: a lista de cotações válidas (pacote 3) e a ordem entre elas (pacote 4).
-  Até eles entrarem, nossos testes usam mercados que cotam certo, e o fail-over roda sobre o que existir.
-- **Para quem entregamos**: o mercado e o protocolo confirmados (pacote 5 usa) e a regra de gravação
-  (pacote 7 implementa o `salvar` que pode falhar; nós decidimos o que fazer com a falha).
-- **Ponto de conflito**: os pacotes 3, 4, 5 e 6 mexem todos dentro de `fecharRodada`. Proposta a levar
-  ao grupo: quebrar o método em passos (`agruparLote`, `cotar`, `comprar`, `fracionar`, `gravar`) para
-  que cada pacote edite o seu.
+Nenhuma dependência impede começar: com dublês que cotam certo e um repositório em memória, o primeiro
+ciclo TDD roda sozinho. O risco real é de **merge**: os pacotes 3, 4, 5 e 6 mexem todos em `fecharRodada`.
+
+### De quem dependemos
+
+| Pacote | O que precisamos | Força | Como seguir sem ele |
+|---|---|---|---|
+| 3 · Lote e cotação | Lista de **cotações válidas** (separa `SemCotacaoValida` de `CompraNaoRealizada`); lote imutável; preços copiados só com SKUs do lote | forte | tratar como válido quem cotou sem lançar; trocar pela validação dele depois |
+| 4 · Dinheiro | **Ordem** das cotações (total, depois nome) | forte | o PR #2 só guarda a melhor (`ehMelhor`); precisamos de um `Comparator` sobre a lista inteira |
+| 2 · Entrada | listas pendentes e a trava `synchronized (listas)` | fraca | já está na `main` |
+| 1 · Base | dublês de mercado | fraca | escrever os nossos |
+| 7 · Banco | `salvar` que **lança** `PersistenciaException` | fraca nos testes, forte na integração | repositório em memória que falha de propósito |
+
+### Quem depende de nós
+
+| Pacote | O que usa | Cuidado |
+|---|---|---|
+| 5 · Fracionamento | preços e frete **de quem vendeu** | com fail-over pode ser o segundo mais barato, não o melhor |
+| 4 · Dinheiro (RN-09) | vencedor, protocolo, `totalLote`, id do pedido | no PR #2, `r.totalLote = melhorTotal` assume que o mais barato vendeu: avisar na revisão |
+| 7 · Banco | nosso laço chama o `salvar` dele e agrega as falhas | se o `salvar` engolir o erro (legado), a RN-10 nunca vê falha |
+| 2 · Entrada | `@Ignore` em `rodadaSoComCompradorRejeitadoContinuaSemListas` espera nosso `IllegalStateException` | tirar o `@Ignore` quando implementarmos |
+| 8 · Qualidade | integração e seção do pacote 6 no `RELATORIO.md` | — |
+
+### O que combinar
+
+1. Com 3 e 4: o formato do que chega até nós (lista de cotações validadas com mercado, preços, frete e total, mais a ordem).
+2. Com 5: fracionar sobre a cotação de quem vendeu.
+3. Com 7 (nosso par): `salvar` lança, nunca engole, e não deixa lixo no banco.
+4. Com 8: quebrar `fecharRodada` em passos (`agruparLote`, `cotar`, `comprar`, `fracionar`, `gravar`)
+   para que cada pacote edite o seu.
 
 ## 6. Decisões que vamos ter que tomar (e defender)
 
