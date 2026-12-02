@@ -27,13 +27,25 @@ final class Fracionamento {
      * @param pesos identificador do comprador para o seu peso (quantidade ou
      *              subtotal em centavos)
      * @return identificador do comprador para a sua parte, em reais com 2 casas
+     * @throws IllegalArgumentException se o valor nao tem 2 casas ou e negativo,
+     *         se algum peso e negativo ou se nenhum peso e positivo
      */
     static Map<String, BigDecimal> repartir(BigDecimal valor, Map<String, BigInteger> pesos) {
-        BigInteger centavos = centavos(valor);
+        // pre-condicoes: falha cedo em vez de devolver partes negativas ou erradas
+        if (valor.scale() != TotalMercado.CASAS_DE_DINHEIRO || valor.signum() < 0) {
+            throw new IllegalArgumentException("valor a repartir deve ter 2 casas e nao ser negativo");
+        }
         BigInteger somaDosPesos = BigInteger.ZERO;
         for (BigInteger peso : pesos.values()) {
+            if (peso.signum() < 0) {
+                throw new IllegalArgumentException("peso negativo no fracionamento");
+            }
             somaDosPesos = somaDosPesos.add(peso);
         }
+        if (somaDosPesos.signum() == 0) {
+            throw new IllegalArgumentException("fracionamento sem nenhum peso positivo");
+        }
+        BigInteger centavos = centavos(valor);
 
         Map<String, BigInteger> partes = new HashMap<>();
         Map<String, BigInteger> restos = new HashMap<>();
@@ -53,12 +65,22 @@ final class Fracionamento {
         for (int i = 0; i < sobra; i++) {
             partes.merge(fila.get(i), BigInteger.ONE, BigInteger::add);
         }
+        // pos-condicao: nenhum centavo criado nem perdido
+        assert soma(partes).equals(centavos) : "soma das partes diferente do valor repartido";
 
         Map<String, BigDecimal> emReais = new HashMap<>();
         for (Map.Entry<String, BigInteger> parte : partes.entrySet()) {
             emReais.put(parte.getKey(), new BigDecimal(parte.getValue(), TotalMercado.CASAS_DE_DINHEIRO));
         }
         return emReais;
+    }
+
+    private static BigInteger soma(Map<String, BigInteger> partes) {
+        BigInteger soma = BigInteger.ZERO;
+        for (BigInteger parte : partes.values()) {
+            soma = soma.add(parte);
+        }
+        return soma;
     }
 
     /** Valor com 2 casas convertido para centavos inteiros. */
