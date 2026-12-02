@@ -1,7 +1,6 @@
 package supercompras;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -70,12 +69,15 @@ public class SistemaCompras {
         Mercado vencedor = null;
         BigDecimal melhorTotal = null;
         Map<String, BigDecimal> melhorPrecos = null;
+        BigDecimal melhorFrete = null;
         for (Mercado m : mercados) {
             BigDecimal total;
             Map<String, BigDecimal> precos = null;
+            BigDecimal frete;
             try {
                 precos = m.cotarPrecosUnitarios(lote);
-                total = TotalMercado.calcular(lote, precos, m.frete(lote));
+                frete = m.frete(lote);
+                total = TotalMercado.calcular(lote, precos, frete);
             } catch (Throwable t) {
                 System.out.println("erro no mercado " + m.nome());
                 continue;
@@ -84,6 +86,7 @@ public class SistemaCompras {
                 melhorTotal = total;
                 vencedor = m;
                 melhorPrecos = precos;
+                melhorFrete = frete;
             }
         }
         // compra
@@ -96,12 +99,13 @@ public class SistemaCompras {
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = vencedor.nome();
         r.protocolo = protocolo;
-        BigDecimal freteLote = null;
-        try {
-            freteLote = vencedor.frete(lote);
-        } catch (Exception e) {
-        }
-        // divide entre os compradores
+        // RN-07: fraciona o lote entre os compradores pelo maior resto. O frete e o
+        // mesmo da cotacao que entrou no total do lote: pedir de novo ao mercado
+        // poderia trazer outro valor e quebrar a soma exata.
+        Map<String, Map<String, BigDecimal>> valoresPorComprador = Fracionamento.valoresPorSku(listas, lote, melhorPrecos);
+        Map<String, BigDecimal> subtotais = Fracionamento.subtotais(valoresPorComprador);
+        Map<String, BigDecimal> fretes = Fracionamento.fretes(melhorFrete, subtotais);
+        // monta um pedido por comprador
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
             Pedido p = new Pedido();
@@ -110,19 +114,10 @@ public class SistemaCompras {
             p.setMercado(vencedor.nome());
             p.setProtocolo(protocolo);
             p.setItens(l);
-            BigDecimal sub = BigDecimal.ZERO.setScale(2);
-            Map<String, BigDecimal> valores = new HashMap<>();
-            for (String sku : l.keySet()) {
-                BigDecimal v = TotalMercado.arredondar(melhorPrecos.get(sku).multiply(BigDecimal.valueOf(l.get(sku))));
-                valores.put(sku, v);
-                sub = sub.add(v);
-            }
-            p.setValoresPorSku(valores);
-            p.setSubtotal(sub);
-            // divisao igual do frete (legado); o maior resto e a RN-07 (pacote 5)
-            BigDecimal f = freteLote.divide(BigDecimal.valueOf(listas.size()), 2, RoundingMode.HALF_EVEN);
-            p.setFrete(f);
-            p.setTotal(sub.add(f));
+            p.setValoresPorSku(valoresPorComprador.get(c));
+            p.setSubtotal(subtotais.get(c));
+            p.setFrete(fretes.get(c));
+            p.setTotal(subtotais.get(c).add(fretes.get(c)));
             r.pedidos.add(p);
             repo.salvar(p);
         }
