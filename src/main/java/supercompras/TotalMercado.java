@@ -20,6 +20,11 @@ final class TotalMercado {
         return valor.setScale(CASAS_DE_DINHEIRO, RoundingMode.HALF_EVEN);
     }
 
+    /** Valor de uma linha do lote: arredondar(preco x quantidade), RN-05. */
+    static BigDecimal valorDaLinha(BigDecimal preco, int quantidade) {
+        return arredondar(preco.multiply(BigDecimal.valueOf(quantidade)));
+    }
+
     /**
      * Pre-condicao: a cotacao ja passou pela RN-04 (todo SKU do lote tem preco e o
      * frete nao e nulo). Se vier quebrada, falha cedo com IllegalArgumentException,
@@ -35,7 +40,7 @@ final class TotalMercado {
             if (preco == null) {
                 throw new IllegalArgumentException("cotacao sem preco para " + linha.getKey());
             }
-            total = total.add(arredondar(preco.multiply(BigDecimal.valueOf(linha.getValue()))));
+            total = total.add(valorDaLinha(preco, linha.getValue()));
         }
         // pos-condicao: soma de valores com 2 casas continua com 2 casas
         assert total.scale() == CASAS_DE_DINHEIRO : "total fora da escala de dinheiro";

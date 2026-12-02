@@ -107,7 +107,7 @@ public class SistemaCompras {
             valoresPorComprador.put(c, new HashMap<>());
         }
         for (String sku : lote.keySet()) {
-            BigDecimal linha = TotalMercado.arredondar(melhorPrecos.get(sku).multiply(BigDecimal.valueOf(lote.get(sku))));
+            BigDecimal linha = TotalMercado.valorDaLinha(melhorPrecos.get(sku), lote.get(sku));
             Map<String, BigInteger> quantidades = new HashMap<>();
             for (String c : listas.keySet()) {
                 Integer quantidade = listas.get(c).get(sku);
