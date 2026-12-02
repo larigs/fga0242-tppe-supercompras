@@ -1,6 +1,7 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -67,27 +68,19 @@ public class SistemaCompras {
         }
         // pede cotacao pra todo mundo
         Mercado vencedor = null;
-        double melhorTotal = 999999999;
+        BigDecimal melhorTotal = null;
         Map<String, BigDecimal> melhorPrecos = null;
         for (Mercado m : mercados) {
-            double total = 0;
+            BigDecimal total;
             Map<String, BigDecimal> precos = null;
             try {
                 precos = m.cotarPrecosUnitarios(lote);
-                for (String sku : lote.keySet()) {
-                    BigDecimal p = precos.get(sku);
-                    if (p == null) {
-                        total += 0;
-                    } else {
-                        total += p.doubleValue() * lote.get(sku);
-                    }
-                }
-                // frete a gente soma depois
+                total = TotalMercado.calcular(lote, precos, m.frete(lote));
             } catch (Throwable t) {
                 System.out.println("erro no mercado " + m.nome());
                 continue;
             }
-            if (total < melhorTotal) {
+            if (vencedor == null || TotalMercado.ehMelhor(total, m.nome(), melhorTotal, vencedor.nome())) {
                 melhorTotal = total;
                 vencedor = m;
                 melhorPrecos = precos;
@@ -108,7 +101,6 @@ public class SistemaCompras {
             freteLote = vencedor.frete(lote);
         } catch (Exception e) {
         }
-        double totalLote = 0;
         // divide entre os compradores
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
@@ -118,24 +110,24 @@ public class SistemaCompras {
             p.setMercado(vencedor.nome());
             p.setProtocolo(protocolo);
             p.setItens(l);
-            double sub = 0;
+            BigDecimal sub = BigDecimal.ZERO.setScale(2);
             Map<String, BigDecimal> valores = new HashMap<>();
             for (String sku : l.keySet()) {
-                double v = melhorPrecos.get(sku).doubleValue() * l.get(sku);
-                v = Math.round(v * 100) / 100.0;
-                valores.put(sku, BigDecimal.valueOf(v));
-                sub += v;
+                BigDecimal v = TotalMercado.arredondar(melhorPrecos.get(sku).multiply(BigDecimal.valueOf(l.get(sku))));
+                valores.put(sku, v);
+                sub = sub.add(v);
             }
             p.setValoresPorSku(valores);
-            p.setSubtotal(BigDecimal.valueOf(sub));
-            double f = freteLote.doubleValue() / listas.size();
-            p.setFrete(BigDecimal.valueOf(Math.round(f * 100) / 100.0));
-            p.setTotal(BigDecimal.valueOf(Math.round((sub + f) * 100) / 100.0));
-            totalLote += sub + f;
+            p.setSubtotal(sub);
+            // divisao igual do frete (legado); o maior resto e a RN-07 (pacote 5)
+            BigDecimal f = freteLote.divide(BigDecimal.valueOf(listas.size()), 2, RoundingMode.HALF_EVEN);
+            p.setFrete(f);
+            p.setTotal(sub.add(f));
             r.pedidos.add(p);
             repo.salvar(p);
         }
-        r.totalLote = BigDecimal.valueOf(Math.round(totalLote * 100) / 100.0);
+        r.pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
+        r.totalLote = melhorTotal;
         listas.clear();
         return r;
     }
