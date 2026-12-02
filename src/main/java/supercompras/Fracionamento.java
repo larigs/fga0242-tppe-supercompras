@@ -9,12 +9,63 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * RN-07: reparte um valor em centavos entre os compradores pelo metodo do
- * maior resto, sem criar nem perder centavos.
+ * RN-07: fraciona o lote comprado entre os compradores pelo metodo do maior
+ * resto (valor de cada SKU, subtotal e frete), sem criar nem perder centavos.
  */
 final class Fracionamento {
 
     private Fracionamento() {
+    }
+
+    /**
+     * Passo 1: a linha de cada SKU do lote e repartida entre quem pediu o SKU,
+     * pela quantidade pedida.
+     *
+     * @return identificador do comprador para (SKU para valor)
+     */
+    static Map<String, Map<String, BigDecimal>> valoresPorSku(Map<String, Map<String, Integer>> listas,
+            Map<String, Integer> lote, Map<String, BigDecimal> precos) {
+        Map<String, Map<String, BigDecimal>> valoresPorComprador = new HashMap<>();
+        for (String comprador : listas.keySet()) {
+            valoresPorComprador.put(comprador, new HashMap<>());
+        }
+        for (Map.Entry<String, Integer> linhaDoLote : lote.entrySet()) {
+            String sku = linhaDoLote.getKey();
+            BigDecimal linha = TotalMercado.valorDaLinha(precos.get(sku), linhaDoLote.getValue());
+            Map<String, BigInteger> quantidades = new HashMap<>();
+            for (Map.Entry<String, Map<String, Integer>> lista : listas.entrySet()) {
+                Integer quantidade = lista.getValue().get(sku);
+                if (quantidade != null) {
+                    quantidades.put(lista.getKey(), BigInteger.valueOf(quantidade));
+                }
+            }
+            for (Map.Entry<String, BigDecimal> parte : repartir(linha, quantidades).entrySet()) {
+                valoresPorComprador.get(parte.getKey()).put(sku, parte.getValue());
+            }
+        }
+        return valoresPorComprador;
+    }
+
+    /** Passo 2: subtotal de cada comprador = soma dos seus valores por SKU. */
+    static Map<String, BigDecimal> subtotais(Map<String, Map<String, BigDecimal>> valoresPorComprador) {
+        Map<String, BigDecimal> subtotais = new HashMap<>();
+        for (Map.Entry<String, Map<String, BigDecimal>> valores : valoresPorComprador.entrySet()) {
+            BigDecimal subtotal = BigDecimal.ZERO.setScale(TotalMercado.CASAS_DE_DINHEIRO);
+            for (BigDecimal valor : valores.getValue().values()) {
+                subtotal = subtotal.add(valor);
+            }
+            subtotais.put(valores.getKey(), subtotal);
+        }
+        return subtotais;
+    }
+
+    /** Passo 3: o frete arredondado e repartido pelo subtotal de cada comprador. */
+    static Map<String, BigDecimal> fretes(BigDecimal frete, Map<String, BigDecimal> subtotais) {
+        Map<String, BigInteger> subtotaisEmCentavos = new HashMap<>();
+        for (Map.Entry<String, BigDecimal> subtotal : subtotais.entrySet()) {
+            subtotaisEmCentavos.put(subtotal.getKey(), centavos(subtotal.getValue()));
+        }
+        return repartir(TotalMercado.arredondar(frete), subtotaisEmCentavos);
     }
 
     /**
@@ -84,7 +135,7 @@ final class Fracionamento {
     }
 
     /** Valor com 2 casas convertido para centavos inteiros. */
-    static BigInteger centavos(BigDecimal valor) {
+    private static BigInteger centavos(BigDecimal valor) {
         return valor.movePointRight(TotalMercado.CASAS_DE_DINHEIRO).toBigIntegerExact();
     }
 }

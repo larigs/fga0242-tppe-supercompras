@@ -1,7 +1,6 @@
 package supercompras;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.util.*;
 import java.util.logging.Logger;
 
@@ -100,39 +99,12 @@ public class SistemaCompras {
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = vencedor.nome();
         r.protocolo = protocolo;
-        // RN-07: a linha de cada SKU do lote e repartida entre quem pediu o SKU,
-        // pela quantidade pedida (maior resto)
-        Map<String, Map<String, BigDecimal>> valoresPorComprador = new HashMap<>();
-        for (String c : listas.keySet()) {
-            valoresPorComprador.put(c, new HashMap<>());
-        }
-        for (String sku : lote.keySet()) {
-            BigDecimal linha = TotalMercado.valorDaLinha(melhorPrecos.get(sku), lote.get(sku));
-            Map<String, BigInteger> quantidades = new HashMap<>();
-            for (String c : listas.keySet()) {
-                Integer quantidade = listas.get(c).get(sku);
-                if (quantidade != null) {
-                    quantidades.put(c, BigInteger.valueOf(quantidade));
-                }
-            }
-            for (Map.Entry<String, BigDecimal> parte : Fracionamento.repartir(linha, quantidades).entrySet()) {
-                valoresPorComprador.get(parte.getKey()).put(sku, parte.getValue());
-            }
-        }
-        // RN-07: o frete e repartido pelo subtotal de cada comprador (maior resto).
-        // E o mesmo frete da cotacao que entrou no total do lote: pedir de novo ao
-        // mercado poderia trazer outro valor e quebrar a soma exata.
-        Map<String, BigDecimal> subtotais = new HashMap<>();
-        Map<String, BigInteger> subtotaisEmCentavos = new HashMap<>();
-        for (String c : listas.keySet()) {
-            BigDecimal sub = BigDecimal.ZERO.setScale(2);
-            for (BigDecimal v : valoresPorComprador.get(c).values()) {
-                sub = sub.add(v);
-            }
-            subtotais.put(c, sub);
-            subtotaisEmCentavos.put(c, Fracionamento.centavos(sub));
-        }
-        Map<String, BigDecimal> fretes = Fracionamento.repartir(TotalMercado.arredondar(melhorFrete), subtotaisEmCentavos);
+        // RN-07: fraciona o lote entre os compradores pelo maior resto. O frete e o
+        // mesmo da cotacao que entrou no total do lote: pedir de novo ao mercado
+        // poderia trazer outro valor e quebrar a soma exata.
+        Map<String, Map<String, BigDecimal>> valoresPorComprador = Fracionamento.valoresPorSku(listas, lote, melhorPrecos);
+        Map<String, BigDecimal> subtotais = Fracionamento.subtotais(valoresPorComprador);
+        Map<String, BigDecimal> fretes = Fracionamento.fretes(melhorFrete, subtotais);
         // monta um pedido por comprador
         for (String c : listas.keySet()) {
             Map<String, Integer> l = listas.get(c);
