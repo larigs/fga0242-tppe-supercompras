@@ -1,8 +1,10 @@
 package supercompras;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.fail;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -285,5 +287,58 @@ public class FracionamentoTest {
         }
         assertEquals(new BigDecimal("4.00"), r.getTotalLote());
         assertEquals(r.getTotalLote(), somaDosTotais);
+    }
+
+    @Test
+    public void loteDeValorAltoERepartidoSemEstouroNemCentavoPerdido() {
+        // Arrange: linha 999 x 9.999.999,99 = 9.989.999.990,01 e frete 9.999.999,99;
+        // no frete, centavos x subtotal em centavos passa de 10^20 (estouraria um long)
+        Mercado caro = new MercadoFixo("Caro", precos("ARR-0001", "9999999.99"), "9999999.99");
+        SistemaCompras sistema = sistemaCom(caro);
+        sistema.receberLista("ana", Map.of("ARR-0001", 333));
+        sistema.receberLista("bia", Map.of("ARR-0001", 333));
+        sistema.receberLista("caio", Map.of("ARR-0001", 333));
+
+        // Act
+        ResultadoRodada r = sistema.fecharRodada();
+
+        // Assert
+        BigDecimal somaDosTotais = BigDecimal.ZERO.setScale(2);
+        for (Pedido p : r.getPedidos()) {
+            somaDosTotais = somaDosTotais.add(p.getTotal());
+        }
+        assertEquals(new BigDecimal("9999999990.00"), r.getTotalLote());
+        assertEquals(r.getTotalLote(), somaDosTotais);
+    }
+
+    @Test
+    public void repartirValorComMaisDeDuasCasasFalhaCedoComExcecaoClara() {
+        // Arrange: pre-condicao violada (valor ainda nao arredondado)
+        Map<String, BigInteger> pesos = Map.of("ana", BigInteger.ONE);
+
+        try {
+            // Act
+            Fracionamento.repartir(new BigDecimal("1.005"), pesos);
+            fail("deveria rejeitar valor fora da escala de dinheiro");
+        } catch (IllegalArgumentException esperado) {
+            // Assert
+            assertEquals("valor a repartir deve ter 2 casas e nao ser negativo", esperado.getMessage());
+        }
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void repartirValorNegativoFalhaCedo() {
+        Fracionamento.repartir(new BigDecimal("-1.00"), Map.of("ana", BigInteger.ONE));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void repartirSemNenhumPesoPositivoFalhaCedo() {
+        Fracionamento.repartir(new BigDecimal("1.00"), Map.of("ana", BigInteger.ZERO));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void repartirComPesoNegativoFalhaCedo() {
+        // sem a pre-condicao, ana ficaria com -1,00 e bia com 2,00 e a soma ainda "fecharia"
+        Fracionamento.repartir(new BigDecimal("1.00"), Map.of("ana", BigInteger.ONE.negate(), "bia", BigInteger.TWO));
     }
 }
