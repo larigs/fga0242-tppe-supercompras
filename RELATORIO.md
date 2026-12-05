@@ -99,3 +99,61 @@ Antes: `fecharRodada` calculava o valor de cada comprador com o preço vezes a q
 
 ### Decisões e limitações
 Para o frete repartido ser o mesmo que entrou no `totalLote`, o laço de cotação passou a guardar o frete do vencedor (`melhorFrete`); isso resolve a limitação registrada no pacote 4 e encosta no código do pacote 3, que deve manter esse valor quando guardar a cotação validada. Com preço mínimo de 0,01 (RN-04), todo comprador tem subtotal de pelo menos 1 centavo, então a pré-condição "nenhum peso positivo" não dispara no fluxo normal; enquanto a RN-04 não estiver pronta, um mercado com todos os preços zerados faz `fecharRodada` lançar `IllegalArgumentException`. Os mapas de `getValoresPorSku()` ainda são `HashMap` mutáveis: a imutabilidade dos objetos devolvidos é a RN-12 (pacote 7).
+
+## Pacote 7 (Banco: RN-11 e RN-12)
+
+### Arquitetura do repositório
+Antes: `PedidoRepositorioJdbc` concatenava todo dado no SQL, nunca fechava `Statement` nem `ResultSet`, gravava cada `INSERT` em autocommit (pedido pela metade na falha), engolia toda `SQLException` com `printStackTrace` (buscar com o banco fora do ar devolvia lista vazia) e fazia uma consulta de itens por pedido (N+1). Depois: SQL só em constantes, dado só como parâmetro; `salvar` → `salvarEmTransacao` (commit, ou `desfazer` com rollback e autocommit restaurado); `buscarPorComprador` barra id fora da RN-01 antes do banco e lê tudo numa consulta com `LEFT JOIN`; pedidos lidos têm lista e mapas imutáveis. Do lado da rodada, `ResultadoRodada.getPedidos()` devolve visão imutável e cada pedido montado em `fecharRodada` recebe uma cópia imutável dos valores por SKU (`Map.copyOf`). Para testes: `ConexaoEspia` (Proxy do JDK sobre uma conexão H2 real: conta recursos abertos, flagra quem fecha a conexão e injeta `SQLException`), `RepositorioEmMemoria` (dublê para o `SistemaCompras`) e `ContratoDoRepositorio`, que roda os mesmos testes contra o JDBC e contra o dublê.
+
+### TDD
+| Regra | Testes | Vermelho (`test:`) | Verde (`feat:`/`fix:`) |
+|---|---|---|---|
+| RN-12 recursos | `construtorFechaTodoStatementQueAbre`, `salvarFecha...`, `buscarFechaTodoStatementEResultSetQueAbre` | 1dfd879 | 2b01a16 |
+| RN-11 parametrização | `mercadoComAspasPontoEVirgulaESqlVoltaIdentico`, `protocoloComAspasEComentarioSqlVoltaIdentico`, `injecaoNaBuscaNaoDevolvePedidosDeOutros`, `injecaoNaBuscaNaoAlteraOBanco` | 343e238 | 3ff4731 |
+| RN-11 id inválido | `idForaDoFormatoDevolveListaVaziaSemNemConsultarOBanco` | a69264e | 66a9a4c |
+| RN-12 nada é engolido | `salvarDuasVezes...`, `falhaSqlNoMeioDoSalvar...`, `buscarComBancoForaDoAr...`, `construtorComBancoForaDoAr...` | 80bb36a | 11fdaa8 |
+| RN-12 transação e autocommit | `falhaAoGravarItemNaoDeixaPedidoPelaMetade`, `falhaNoSegundoItem...`, `autocommit...` (4), `falhaQueNaoESqlTambemDesfaz...` | ec32222 (+16fa639, conserto do teste) | 21c34ed |
+| RN-11 texto longo literal | `nomeDeMercadoEProtocoloLongosVoltamIdenticos` | fc6c55e | 0c9f36b |
+| RN-12 imutabilidade (busca) | `listaDevolvidaPelaBusca...`, `itensDoPedidoLido...`, `valoresDoPedidoLido...` | fc6c55e | 8f1ae9e |
+| RN-12 imutabilidade (rodada) | `listaDePedidosNaoAceitaAdicionarRemoverNemTrocar`, `valoresPorSkuDeCadaPedidoNaoAceitamAlteracao`, `valoresContinuamCorretosDepoisDasTentativasDeAlterar` | b144a7d | 2a61375 |
+
+Na rodada, `itensDeCadaPedidoNaoAceitamAlteracao` já passava no commit vermelho (a `ListaDeCompras` do pacote 2 já é imutável): fica como teste de caracterização.
+
+Caracterização antes de mexer: 699aa55 (ida e volta, filtro por comprador, esquema idempotente, conexão nunca fechada: passavam no legado).
+
+### Smells e refatorações
+| # | Smell | Onde estava | Refatoração | Teste que protegeu | Commit |
+|---|---|---|---|---|---|
+| 1 | Nome misterioso (`c`, `p`, `s`, `s2`, `rs`, `ri`, `r`) | todo o `PedidoRepositorioJdbc` | Rename Field/Variable | `PedidoRepositorioJdbcTest` inteiro | 0f3cf62 |
+| 2 | Campo não privado e mutável (`Connection c`) | campo da classe | Encapsulate Field (`private final`, `requireNonNull`) | caracterização | 0f3cf62 |
+| 3 | Literal mágico (SQL no meio do código) | construtor, `salvar`, `buscarPorComprador` | Replace Magic Literal with Symbolic Constant | testes de RN-11 | 0f3cf62 |
+| 4 | Método longo | `salvar`, `buscarPorComprador` | Extract Method (`criarEsquema`, `inserirPedido`, `inserirItens`, `lerCabecalho`...) | testes de transação e de ida e volta | 0f3cf62 |
+| 5 | Consulta N+1 com `Statement` aninhado dentro do laço | `buscarPorComprador` | Substitute Algorithm (`LEFT JOIN` + `lerPedidos`) | `buscarFechaTodo...`, `buscaSoDevolvePedidosDoProprioComprador` | 37d2c63 |
+| 6 | Regra duplicada em potencial (RN-01 no repositório) | `ValidadorEntrada.validarComprador` | Extract Method (`compradorValido`) | `EntradaTest` | 0a55ee3 |
+
+### Defesas
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Consulta parametrizada | todos os `INSERT`/`SELECT` | `x' OR '1'='1`, `'; DELETE FROM pedido; --`, aspas no nome do mercado | `injecaoNaBusca...`, `mercadoComAspas...` | nenhum (até ajuda o banco a reaproveitar o plano) |
+| Barricada antes do SQL | `buscarPorComprador` | id fora da RN-01 | `idForaDoFormato...SemNemConsultarOBanco` (conta recursos criados) | uma regex por busca |
+| `try-with-resources` | todo `Statement`/`ResultSet` | vazamento em sucesso e em falha | `...FechaTodoStatement...` com `ConexaoEspia` | nenhum |
+| Transação tudo-ou-nada | `salvarEmTransacao`/`desfazer` | falha no 1º ou 2º item, falha que não é SQL | `falhaAoGravarItem...`, `falhaNoSegundoItem...`, `falhaQueNaoESql...` | um commit por pedido |
+| Devolver o estado que encontrou | autocommit restaurado em todo caminho | conexão chega com autocommit ligado ou desligado | `autocommit...` (4 testes) | duas chamadas JDBC |
+| Exceção com contexto e causa | `PersistenciaException(msg, SQLException)` | erro engolido, banco fora do ar parecendo "sem pedidos" | `buscarComBancoForaDoAr...`, `construtorComBancoForaDoAr...` | o chamador tem que tratar |
+| Exceções suprimidas | `desfazer` | rollback que também falha esconderia a causa | (padrão do próprio try-with-resources; sem teste dedicado) | nenhum |
+| Imutabilidade / cópia | pedidos lidos; dublê guarda cópia | quem recebe altera o que leu | `listaDevolvida...`, `itensDoPedidoLido...`, `alterarOPedidoDepoisDeSalvar...` | uma cópia por leitura |
+| Imutabilidade do resultado | `ResultadoRodada.getPedidos()`, valores por SKU em `fecharRodada` | quem recebe a rodada faz `add`, `sort`, `put` | `ResultadoImutavelTest` | uma visão por chamada e uma cópia por pedido |
+| Não ser dono do recurso | nunca `conexao.close()` | repositório fechando a conexão de outro | `repositorioNuncaFechaAConexaoQueNaoEDele` | nenhum |
+
+### Onde não aplicamos defesa
+`salvar` não revalida o `Pedido` (RN-01, RN-02, escala 2): ele nasce dentro da barricada, no `SistemaCompras`; a suíte oculta nunca constrói `Pedido`. O repositório não registra log: lança a exceção e quem decide é o chamador (logar e relançar duplicaria a mensagem). Não sanitizamos o nome do mercado antes de gravar: o requisito é guardar **literalmente**; a proteção é o parâmetro, não a limpeza.
+
+### Decisões e limitações
+* `buscarPorComprador` com id inválido devolve **lista vazia** (a RN-11 aceita isso ou `EntradaInvalidaException`): o contrato de `PedidoRepositorio` diz "lista vazia se não houver", e por definição ninguém com id fora da RN-01 tem pedido.
+* Se a conexão chega com autocommit **desligado**, `salvar` ainda faz `commit` (ou `rollback` na falha), o que confirma também o trabalho pendente de quem chamou. Alternativa seria um `Savepoint` sem commit; ficamos com o commit porque a RN-12 pede o pedido gravado "em uma transação" e o `SistemaCompras` nunca abre transação própria.
+* `catch (Throwable)` em `salvarEmTransacao` só para desfazer e relançar a mesma falha (é o que o compilador gera para o try-with-resources); `Error` não é tratado nem convertido.
+* O esquema é criado com `CREATE TABLE IF NOT EXISTS`: se já houver uma tabela `pedido` antiga com colunas menores, ela não é alterada.
+* `EntradaTest`, `DinheiroTest` e `FracionamentoTest` ainda têm um `RepositorioEmMemoria` interno; podem passar a usar o dublê compartilhado (pacote 1/8).
+* `ResultadoRodada` continua com campos públicos (`pedidos` incluído): o getter protege quem lê pelo contrato, mas o encapsulamento do campo fica para quem reescrever o `fecharRodada` (pacote 6), para não brigar no mesmo método.
+* A RN-12 pede também falha de persistência tratada na rodada (`PersistenciaException` com protocolo e mercado): isso é a RN-10, do pacote 6. O `RepositorioEmMemoria` já tem `falharAoSalvar` e `tentativas` para esses testes.
+* Os commits do pacote foram feitos sobre uma main antiga e reaplicados (cherry-pick) sobre a main com os pacotes 4 e 5; o ciclo vermelho/verde foi conferido de novo commit a commit na base nova.
