@@ -1,5 +1,28 @@
 # Relatório do grupo: Compras Coletivas de Supermercado
 
+## Pacote 1 (*Build*, caracterização)
+
+### Smells e refatoração
+
+| # | Smell | Refatoração | Teste que protegeu | Commit |
+|---|---|---|---|---|
+| 1 | Exposição de estruturas internas | Encapsulate Collection (`Pedido`, `ResultadoRodada`, `PedidoRepositorioJdbc`) | | |
+| 2 | Campos públicos | Encapsulate Field, Remove Setters (`ResultadoRodada`) | | |
+| 3 | Exceções "engolidas" | _ (RN-12) | | |
+| 4 | Responsabilidades mistas | Method Extraction (`PedidoRepositorioJdbc`) | | |
+
+### Onde não aplicamos refatoração
+Em `PedidoRepositorioJdbc`, há nomes de tabelas, colunas e trechos de SQL espalhados como *strings* literais (anônimas). Alguns podem ser centralizados (nomeados) para facilitar manutenção, mas nem toda *string* literal é uma "constante mágica"; extraí-las todas não necessariamente garante código mais claro.
+
+### Defesas
+
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Usar `PreparedStatement` com parâmetros em vez de concatenação de *strings* para comandos SQL | `PedidoRepositorioJdbc` | injeção SQL, falhas/erros de comando | | |
+| Gravar pedido e itens em banco de dados com transação, restaurar *autocommit* original | `PedidoRepositorioJdbc` | persistência não-atômica no método `salvar()` | | |
+| Aplicar `try-with-resources` (RN-12) | `PedidoRepositorioJdbc` | vazamento de recursos JDBC | | |
+| Especificar a ordem das colunas nos comandos SQL | `PedidoRepositorioJdbc` | acoplamento do código à ordem e à estrutura das tabelas | | |
+
 ## Pacote 2 (Entrada: RN-01 e RN-02)
 
 ### Arquitetura da entrada
