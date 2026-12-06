@@ -72,38 +72,39 @@ public class SistemaCompras {
             }
         }
         // pede cotacao pra todo mundo
-        Mercado vencedor = null;
-        BigDecimal melhorTotal = null;
-        Map<String, BigDecimal> melhorPrecos = null;
-        BigDecimal melhorFrete = null;
+        List<Cotacao> cotacoes = new ArrayList<>();
         for (Mercado m : mercados) {
-            BigDecimal total;
-            Map<String, BigDecimal> precos = null;
-            BigDecimal frete;
             try {
-                precos = m.cotarPrecosUnitarios(lote);
-                frete = m.frete(lote);
-                total = TotalMercado.calcular(lote, precos, frete);
+                String nome = m.nome();
+                Map<String, BigDecimal> precos = m.cotarPrecosUnitarios(lote);
+                BigDecimal frete = m.frete(lote);
+                BigDecimal total = TotalMercado.calcular(lote, precos, frete);
+                cotacoes.add(new Cotacao(m, nome, precos, frete, total));
             } catch (Throwable t) {
                 System.out.println("erro no mercado " + m.nome());
+            }
+        }
+        cotacoes.sort(Cotacao.MAIS_BARATA_PRIMEIRO);
+        // RN-08: fail-over da mais barata para a mais cara; para na primeira compra aceita
+        Cotacao vendeu = null;
+        String protocolo = null;
+        for (Cotacao cotacao : cotacoes) {
+            try {
+                protocolo = cotacao.mercado().comprar(lote, cotacao.precos());
+            } catch (MercadoIndisponivelException | RuntimeException falha) {
+                // Error nao e capturado: problema da JVM nao e "mercado ruim" e deve propagar
                 continue;
             }
-            if (vencedor == null || TotalMercado.ehMelhor(total, m.nome(), melhorTotal, vencedor.nome())) {
-                melhorTotal = total;
-                vencedor = m;
-                melhorPrecos = precos;
-                melhorFrete = frete;
+            if (protocolo != null && !protocolo.isBlank()) {
+                vendeu = cotacao;
+                break;
             }
         }
-        // compra
-        String protocolo = null;
-        try {
-            protocolo = vencedor.comprar(lote, melhorPrecos);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        Map<String, BigDecimal> melhorPrecos = vendeu.precos();
+        BigDecimal melhorFrete = vendeu.frete();
+        BigDecimal melhorTotal = vendeu.total();
         ResultadoRodada r = new ResultadoRodada();
-        r.mercadoVencedor = vencedor.nome();
+        r.mercadoVencedor = vendeu.nome();
         r.protocolo = protocolo;
         // RN-07: fraciona o lote entre os compradores pelo maior resto. O frete e o
         // mesmo da cotacao que entrou no total do lote: pedir de novo ao mercado
@@ -117,7 +118,7 @@ public class SistemaCompras {
             Pedido p = new Pedido();
             p.setId(protocolo + "-" + c);
             p.setCompradorId(c);
-            p.setMercado(vencedor.nome());
+            p.setMercado(vendeu.nome());
             p.setProtocolo(protocolo);
             p.setItens(l);
             p.setValoresPorSku(valoresPorComprador.get(c));
