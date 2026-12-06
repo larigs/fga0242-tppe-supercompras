@@ -279,4 +279,46 @@ public class CompraERodadaTest {
         assertEquals(1, barato.compras);
         assertEquals(0, medio.compras);
     }
+
+    @Test
+    public void semNenhumaCotacaoValidaLancaSemCotacaoValidaEAsListasContinuamPendentes() {
+        MercadoDeTeste foraDoAr = new MercadoDeTeste("ForaDoAr", "1.00", aceita("P-1"));
+        foraDoAr.foraDoArNaCotacao = true;
+        SistemaCompras sistema = sistemaCom(foraDoAr);
+        receberListas(sistema);
+
+        assertThrows(SemCotacaoValidaException.class, sistema::fecharRodada);
+        assertEquals("sem cotacao valida nao se tenta comprar", 0, foraDoAr.compras);
+
+        // o mercado volta: as mesmas listas ainda estao la e a rodada fecha
+        foraDoAr.foraDoArNaCotacao = false;
+        ResultadoRodada rodada = sistema.fecharRodada();
+        assertEquals(3, rodada.getPedidos().size());
+    }
+
+    @Test
+    public void semNenhumMercadoLancaSemCotacaoValida() {
+        SistemaCompras sistema = sistemaCom();
+        receberListas(sistema);
+
+        assertThrows(SemCotacaoValidaException.class, sistema::fecharRodada);
+    }
+
+    @Test
+    public void nenhumaCompraAceitaLancaCompraNaoRealizadaEAsListasContinuamPendentes() {
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", indisponivel());
+        MercadoDeTeste medio = new MercadoDeTeste("Medio", "2.00", quebra());
+        SistemaCompras sistema = sistemaCom(barato, medio);
+        receberListas(sistema);
+
+        assertThrows(CompraNaoRealizadaException.class, sistema::fecharRodada);
+        assertEquals("nada e gravado sem compra", 0, repo.tentativas.size());
+
+        // nova tentativa com as mesmas listas: agora o barato aceita
+        barato.aoComprar = aceita("P-2");
+        ResultadoRodada rodada = sistema.fecharRodada();
+        assertEquals("Barato", rodada.getMercadoVencedor());
+        assertEquals(3, rodada.getPedidos().size());
+        assertEquals("uma tentativa por rodada", 2, barato.compras);
+    }
 }
