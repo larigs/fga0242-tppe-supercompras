@@ -145,11 +145,12 @@ public class SistemaCompras {
         p.setMercado(vendeu.nome());
         p.setProtocolo(protocolo);
         p.setItens(itens);
-        // RN-12: copia imutavel, quem recebe o pedido nao altera os valores
-        p.setValoresPorSku(Map.copyOf(valores));
+        p.setValoresPorSku(valores);
         p.setSubtotal(subtotal);
         p.setFrete(frete);
         p.setTotal(subtotal.add(frete));
+        // RN-12: quem recebe o pedido nao altera os itens nem os valores
+        p.congelar();
         return p;
     }
 
