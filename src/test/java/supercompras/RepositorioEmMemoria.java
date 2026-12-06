@@ -89,6 +89,7 @@ final class RepositorioEmMemoria implements PedidoRepositorio {
         copia.setSubtotal(original.getSubtotal());
         copia.setFrete(original.getFrete());
         copia.setTotal(original.getTotal());
+        copia.congelar(); // o Pedido copia os mapas ao recebe-los; congela como o repositorio JDBC
         return copia;
     }
 }
