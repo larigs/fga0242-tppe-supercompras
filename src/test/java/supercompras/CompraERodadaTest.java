@@ -358,4 +358,35 @@ public class CompraERodadaTest {
 
         assertThrows(InternalError.class, sistema::fecharRodada);
     }
+
+    @Test
+    public void compraRecebeLoteEPrecosImutaveisSoComOsSkusDoLote() {
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", aceita("P-1"));
+        barato.precosExtras.put("ZZZ-9999", new BigDecimal("5.00")); // chave extra e ignorada
+        SistemaCompras sistema = sistemaCom(barato);
+        receberListas(sistema);
+
+        sistema.fecharRodada();
+
+        assertEquals(Map.of("LEI-0001", 3, "PAO-0001", 4), barato.loteRecebido);
+        assertEquals(Map.of("LEI-0001", new BigDecimal("1.00"), "PAO-0001", new BigDecimal("1.00")),
+                barato.precosRecebidos);
+        assertThrows(UnsupportedOperationException.class, () -> barato.loteRecebido.put("LEI-0001", 999));
+        assertThrows(UnsupportedOperationException.class,
+                () -> barato.precosRecebidos.put("LEI-0001", new BigDecimal("0.01")));
+    }
+
+    @Test
+    public void precoAlteradoPeloMercadoDepoisDaCotacaoNaoTemEfeito() {
+        MercadoDeTeste hostil = new MercadoDeTeste("Hostil", "1.00", aceita("P-1"));
+        hostil.alteraPrecosDepoisDeCotar = true; // troca tudo para 0,01 durante o frete()
+        SistemaCompras sistema = sistemaCom(hostil);
+        receberListas(sistema);
+
+        ResultadoRodada rodada = sistema.fecharRodada();
+
+        assertEquals("vale o preco do instante da cotacao", new BigDecimal("1.00"),
+                hostil.precosRecebidos.get("LEI-0001"));
+        assertEquals(new BigDecimal("7.00"), rodada.getTotalLote());
+    }
 }
