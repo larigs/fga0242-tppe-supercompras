@@ -17,8 +17,10 @@ public class SistemaCompras {
     private static final Logger LOG = Logger.getLogger(SistemaCompras.class.getName());
 
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
-        this.mercados = mercados;
-        this.repo = repo;
+        // pre-condicoes com falha cedo + copia defensiva: quem criou o sistema nao troca
+        // os mercados depois (List.copyOf tambem recusa lista nula ou mercado nulo)
+        this.mercados = List.copyOf(mercados);
+        this.repo = Objects.requireNonNull(repo, "repositorio");
     }
 
     // recebe a lista de um comprador
