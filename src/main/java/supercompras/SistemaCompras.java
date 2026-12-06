@@ -50,6 +50,25 @@ public class SistemaCompras {
         return new EntradaInvalidaException(categoria);
     }
 
+    /**
+     * Copia defensiva imediata dos precos (RN-04, RN-08): so os SKUs do lote, num
+     * mapa imutavel. O que o mercado fizer depois no proprio mapa nao tem efeito, e
+     * a compra recebe exatamente esta copia.
+     *
+     * @throws IllegalArgumentException se falta preco para algum SKU do lote
+     */
+    private static Map<String, BigDecimal> copiarPrecos(Map<String, Integer> lote, Map<String, BigDecimal> precos) {
+        Map<String, BigDecimal> copia = new TreeMap<>();
+        for (String sku : lote.keySet()) {
+            BigDecimal preco = precos.get(sku);
+            if (preco == null) {
+                throw new IllegalArgumentException("cotacao sem preco para um SKU do lote");
+            }
+            copia.put(sku, preco);
+        }
+        return Collections.unmodifiableMap(copia);
+    }
+
     // fecha a rodada: cota, compra e divide
     public ResultadoRodada fecharRodada() {
         // pre-condicao sobre o ESTADO do objeto (nao sobre argumento): sem listas nao ha rodada
@@ -71,6 +90,8 @@ public class SistemaCompras {
                 }
             }
         }
+        // o lote vai para sistemas externos: imutavel (RN-03, RN-08)
+        lote = Collections.unmodifiableMap(lote);
         // pede cotacao pra todo mundo
         List<Cotacao> cotacoes = new ArrayList<>();
         // por identidade: equals/hashCode sao codigo do mercado, que nao e confiavel
@@ -81,7 +102,7 @@ public class SistemaCompras {
             }
             try {
                 String nome = m.nome();
-                Map<String, BigDecimal> precos = m.cotarPrecosUnitarios(lote);
+                Map<String, BigDecimal> precos = copiarPrecos(lote, m.cotarPrecosUnitarios(lote));
                 BigDecimal frete = m.frete(lote);
                 BigDecimal total = TotalMercado.calcular(lote, precos, frete);
                 cotacoes.add(new Cotacao(m, nome, precos, frete, total));
