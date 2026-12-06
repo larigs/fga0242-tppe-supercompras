@@ -103,9 +103,7 @@ public class SistemaCompras {
         Map<String, BigDecimal> melhorPrecos = vendeu.precos();
         BigDecimal melhorFrete = vendeu.frete();
         BigDecimal melhorTotal = vendeu.total();
-        ResultadoRodada r = new ResultadoRodada();
-        r.mercadoVencedor = vendeu.nome();
-        r.protocolo = protocolo;
+        List<Pedido> pedidos = new ArrayList<>();
         // RN-07: fraciona o lote entre os compradores pelo maior resto. O frete e o
         // mesmo da cotacao que entrou no total do lote: pedir de novo ao mercado
         // poderia trazer outro valor e quebrar a soma exata.
@@ -126,12 +124,30 @@ public class SistemaCompras {
             p.setSubtotal(subtotais.get(c));
             p.setFrete(fretes.get(c));
             p.setTotal(subtotais.get(c).add(fretes.get(c)));
-            r.pedidos.add(p);
+            pedidos.add(p);
         }
-        r.pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
-        r.totalLote = melhorTotal;
-        gravar(r.pedidos, vendeu.nome(), protocolo);
-        return r;
+        pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
+        gravar(pedidos, vendeu.nome(), protocolo);
+        // RN-12: o repositorio fica com os originais; quem chamou recebe copias
+        List<Pedido> entregues = new ArrayList<>();
+        for (Pedido p : pedidos) {
+            entregues.add(copiar(p));
+        }
+        return new ResultadoRodada(vendeu.nome(), protocolo, melhorTotal, entregues);
+    }
+
+    private static Pedido copiar(Pedido o) {
+        Pedido c = new Pedido();
+        c.setId(o.getId());
+        c.setCompradorId(o.getCompradorId());
+        c.setMercado(o.getMercado());
+        c.setProtocolo(o.getProtocolo());
+        c.setItens(Map.copyOf(o.getItens()));
+        c.setValoresPorSku(Map.copyOf(o.getValoresPorSku()));
+        c.setSubtotal(o.getSubtotal());
+        c.setFrete(o.getFrete());
+        c.setTotal(o.getTotal());
+        return c;
     }
 
     /** Compra confirmada: a cotacao de quem vendeu e o protocolo devolvido. */

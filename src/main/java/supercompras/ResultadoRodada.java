@@ -6,10 +6,18 @@ import java.util.Collections;
 import java.util.List;
 
 public class ResultadoRodada {
-    public String mercadoVencedor;
-    public String protocolo;
-    public BigDecimal totalLote;
-    public List<Pedido> pedidos = new ArrayList<>();
+    private final String mercadoVencedor;
+    private final String protocolo;
+    private final BigDecimal totalLote;
+    private final List<Pedido> pedidos;
+
+    /** So o SistemaCompras monta o resultado; os campos nao sao expostos nem mutaveis por fora. */
+    ResultadoRodada(String mercadoVencedor, String protocolo, BigDecimal totalLote, List<Pedido> pedidos) {
+        this.mercadoVencedor = mercadoVencedor;
+        this.protocolo = protocolo;
+        this.totalLote = totalLote;
+        this.pedidos = new ArrayList<>(pedidos);
+    }
 
     public String getMercadoVencedor() { return mercadoVencedor; }
     public String getProtocolo() { return protocolo; }
