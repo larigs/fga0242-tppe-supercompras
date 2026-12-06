@@ -15,6 +15,8 @@ public class SistemaCompras {
     private final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
     private static final String MSG_LISTA_DUPLICADA = "lista já enviada nesta rodada";
     private static final Logger LOG = Logger.getLogger(SistemaCompras.class.getName());
+    /** RN-04: menor preco unitario aceito na cotacao. */
+    private static final BigDecimal PRECO_MINIMO = new BigDecimal("0.01");
 
     public SistemaCompras(List<Mercado> mercados, PedidoRepositorio repo) {
         // pre-condicoes com falha cedo + copia defensiva: quem criou o sistema nao troca
@@ -66,7 +68,8 @@ public class SistemaCompras {
      * mapa imutavel. O que o mercado fizer depois no proprio mapa nao tem efeito, e
      * a compra recebe exatamente esta copia.
      *
-     * @throws IllegalArgumentException se falta preco para algum SKU do lote
+     * @throws IllegalArgumentException se falta preco para algum SKU do lote ou se
+     *         algum preco e menor que 0,01 (RN-04)
      */
     private static Map<String, BigDecimal> copiarPrecos(Map<String, Integer> lote, Map<String, BigDecimal> precos) {
         Map<String, BigDecimal> copia = new TreeMap<>();
@@ -74,6 +77,9 @@ public class SistemaCompras {
             BigDecimal preco = precos.get(sku);
             if (preco == null) {
                 throw new IllegalArgumentException("cotacao sem preco para um SKU do lote");
+            }
+            if (preco.compareTo(PRECO_MINIMO) < 0) {
+                throw new IllegalArgumentException("cotacao com preco abaixo de 0,01");
             }
             copia.put(sku, preco);
         }
@@ -175,8 +181,14 @@ public class SistemaCompras {
             String nome = null;
             try {
                 nome = m.nome();
+                if (nome == null || nome.isBlank()) {
+                    throw new IllegalArgumentException("mercado sem nome");
+                }
                 Map<String, BigDecimal> precos = copiarPrecos(lote, m.cotarPrecosUnitarios(lote));
                 BigDecimal frete = m.frete(lote);
+                if (frete == null || frete.signum() < 0) {
+                    throw new IllegalArgumentException("frete nulo ou negativo");
+                }
                 BigDecimal total = TotalMercado.calcular(lote, precos, frete);
                 cotacoes.add(new Cotacao(m, nome, precos, frete, total));
             } catch (MercadoIndisponivelException | RuntimeException falha) {
