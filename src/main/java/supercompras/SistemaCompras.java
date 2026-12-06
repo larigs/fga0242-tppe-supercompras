@@ -5,8 +5,8 @@ import java.util.*;
 import java.util.logging.Logger;
 
 /**
- * Compras coletivas de supermercado.
- * (código legado: funciona "na maioria dos casos")
+ * Compras coletivas de supermercado: recebe as listas (barricada da entrada) e,
+ * ao fechar a rodada, agrupa o lote, cota, compra com fail-over, fraciona e grava.
  */
 public class SistemaCompras {
     private final List<Mercado> mercados;
