@@ -9,9 +9,10 @@ import java.util.logging.Logger;
  * (código legado: funciona "na maioria dos casos")
  */
 public class SistemaCompras {
-    public List<Mercado> mercados;
-    public PedidoRepositorio repo;
-    public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
+    private final List<Mercado> mercados;
+    private final PedidoRepositorio repo;
+    /** Listas pendentes da rodada. Guardada pela propria trava (synchronized (listas)). */
+    private final Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
     private static final String MSG_LISTA_DUPLICADA = "lista já enviada nesta rodada";
     private static final Logger LOG = Logger.getLogger(SistemaCompras.class.getName());
 
