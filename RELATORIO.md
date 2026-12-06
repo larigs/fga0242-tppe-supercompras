@@ -36,7 +36,7 @@ Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACO
 * `ConexaoEspia`: *proxy* do JDK sobre H2. Conta recursos abertos e injeta `SQLException`.
 * `PedidoDeTeste`, `RepositorioEmMemoria` e `ContratoDoRepositorio`: os mesmos testes rodam contra o JDBC e contra o dublê.
 * `MercadoFalso`: mesmo preço para todo SKU, frete fixo, aceita toda compra e conta quantas recebeu.
-* `MercadoHostil`: toda operação lança `MercadoIndisponivelException` e as chamadas são contadas.
+* `MercadoForaDoAr`: o mercado hostil que simula indisponibilidade; toda operação lança `MercadoIndisponivelException` e as chamadas são contadas. Outros comportamentos hostis (mapa nulo, nome que falha, frete que muda) ficam como dublês locais de `LoteECotacaoTest` e `FracionamentoTest`.
 * `MercadoLento`: espera um tempo antes de cada chamada e delega a outro mercado; se a thread for interrompida, preserva a interrupção e falha com `MercadoIndisponivelException`.
 * `MercadoQueAlteraOMapa`: tenta apagar e acrescentar SKUs no mapa de itens que recebe, para provar que o sistema não entrega o mapa que guarda.
 * Os quatro ficam em `src/test`, são verificados por `DublesDeMercadoTest` e usados contra o sistema inteiro em `SistemaComDublesTest`.
@@ -46,15 +46,15 @@ Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACO
 | # | *Smell* | Onde estava | Refatoração / Correção | Teste que protegeu | Commit |
 |---|---|---|---|---|---|
 | 1 | Exposição de estruturas internas | `ResultadoRodada`, pedidos lidos do repositório | Refatoração: *Encapsulate Collection* | `ResultadoImutavelTest`, `listaDevolvidaPelaBusca...` | d3bd411, 00064d1 |
-| 2 | Campos públicos | `ResultadoRodada`, `SistemaCompras` | Refatoração: *Encapsulate Field* | Não feito, limitação conhecida (Pacote 8, parte de `ResultadoRodada`); **[Inserir]** (parte de `SistemaCompras`/93426fb) | Não feito, limitação conhecida (Pacote 8, parte de `ResultadoRodada`); 93426fb (parte de `SistemaCompras`) |
+| 2 | Campos públicos | `ResultadoRodada`, `SistemaCompras` | Refatoração: *Encapsulate Field* | Não feito, limitação conhecida (Pacote 8, parte de `ResultadoRodada`); suíte inteira e `ContratoApiTest`, sem teste alterado (parte de `SistemaCompras`/93426fb) | Não feito, limitação conhecida (Pacote 8, parte de `ResultadoRodada`); 93426fb (parte de `SistemaCompras`) |
 | 3 | Exceções *engolidas* | `PedidoRepositorioJdbc` | **Correção** (muda comportamento, RN-12): `PersistenciaException` com causa | `buscarComBancoForaDoAr...`, `construtorComBancoForaDoAr...`, `salvarDuasVezes...` | adb9669 (Vermelho) → fc65fe7 (Verde) |
 | 4 | Método longo | `salvar()`, `buscarPorComprador()` | Refatoração: *Extract Method* | `PedidoRepositorioJdbcTest` (transação, ida e volta) | bb3b207 |
 | 5 | Responsabilidades misturadas | `salvar()`, `buscarPorComprador()` | Refatoração: *Extract Method* | `PedidoRepositorioJdbcTest` (transação, ida e volta) | bb3b207 |
 | 6 | Constantes mágicas (*strings* literais anônimas de SQL no meio do código) | `PedidoRepositorioJdbc` | Refatoração: *Replace Magic Literal with Symbolic Constant* | Testes da RN-11 | bb3b207 |
-| 7 | Constantes mágicas (número `999999999`) | `SistemaCompras` | Refatoração: *Replace Magic Literal with Symbolic Constant* | `loteAcimaDoAntigoNumeroMagicoAindaTemVencedorETotalExato` | c94121c, 5b71a9b |
+| 7 | Constantes mágicas (número `999999999`) | `SistemaCompras` | Refatoração: *Replace Magic Number with Symbolic Constant* | `loteAcimaDoAntigoNumeroMagicoAindaTemVencedorETotalExato` | c94121c, 5b71a9b |
 | 8 | Consulta N+1 | `buscarPorComprador` | Refatoração: *Substitute Algorithm* (`LEFT JOIN`) | `buscarFechaTodo...`, `buscaSoDevolvePedidosDoProprioComprador` | 2eb7e29 |
 | 9 | Estado estático / código morto (`contador` escrito mas nunca lido) | `SistemaCompras` | Refatoração: *Remove Dead Code* | Suíte verde (nada lia o contador) | 142526d |
-| 10 | Obsessão por primitivos (dinheiro em `double`) | `SistemaCompras` | Refatoração: *Replace Data Value with Object* | `totalArredondaCadaLinhaEOFreteComHalfEven`, `todoValorMonetarioTemEscalaExatamenteDois` | c94121c, eb7e24c |
+| 10 | Obsessão por primitivos (dinheiro em `double`) | `SistemaCompras` | Refatoração: *Replace Primitive with Object* | `totalArredondaCadaLinhaEOFreteComHalfEven`, `todoValorMonetarioTemEscalaExatamenteDois` | c94121c, eb7e24c |
 | 11 | Código de *debug* em produção (`println`) | `SistemaCompras` | Refatoração: *Replace Print with Logger* | `listaAceitaNaoGeraWarningNemEscreveNoConsole` | f563f5a |
 | 12 | Comentário mentiroso (desatualizado) | `SistemaCompras` | Refatoração: atualização do comentário (sem nome de catálogo) | — | 9a717f1 |
 | 13 | `null` como sinal de erro | `SistemaCompras` | **Correção** (muda comportamento): `SemCotacaoValidaException` e `CompraNaoRealizadaException` no lugar de `NullPointerException` (RN-08) | `LoteECotacaoTest`, `CompraERodadaTest` | 0ec8f41 |
@@ -62,7 +62,7 @@ Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACO
 | 15 | Responsabilidades misturadas | `SistemaCompras` | Refatoração: *Extract Method* (`listasPendentes`, `agruparLote`, `cotar`, `comprar`, `consumir`, `fracionar`, `montarPedido`) | Suíte de `CompraERodadaTest`, `FracionamentoTest` e `LoteECotacaoTest` (nenhum teste alterado) | 943a340, fbafb2b, 7e6cfd1 |
 
 ### Limitações
-* A prova por mutação cobre só os testes do pacote 2. Os de [`b556214`](https://github.com/larigs/fga0242-tppe-supercompras/commit/b556214bb96dae477b4912c0178ebbfb9113f691) (JDBC) e de [`d0aaa55`](https://github.com/larigs/fga0242-tppe-supercompras/commit/d0aaa55067f47cb26059b2f36bbf47c58b6bf6a7)/[`de72a9c`](https://github.com/larigs/fga0242-tppe-supercompras/commit/de72a9c2a6f00375a4a43e38674f48c90f4ab7c7) (compra) não passaram por ela.
+* A prova por mutação tem página própria só no pacote 2 ([`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACOES.md)). Os pacotes 3, 6 e 8 registram as mutações no próprio texto da seção. Só os testes do JDBC ([`b556214`](https://github.com/larigs/fga0242-tppe-supercompras/commit/b556214bb96dae477b4912c0178ebbfb9113f691)) não passaram por ela.
 * Não há caracterização do fecharRodada legado como um todo (cotação, total, fracionamento): os pacotes 3 a 6 foram feitos por TDD direto.
 * Os testes dos pacotes 2 a 6 já existentes mantêm os dublês de mercado que declararam dentro da própria classe de teste; os compartilhados valem para os testes novos e não substituíram aqueles.
 
@@ -104,8 +104,8 @@ Antes: `SistemaCompras.fecharRodada` somava preços em `double`, ignorava o fret
 ### Smells e refatorações
 | # | Smell | Refatoração | Teste que protegeu | Commit |
 |---|---|---|---|---|
-| 1 | Obsessão por primitivos (dinheiro em `double`) | Replace Primitive with Object (`BigDecimal` com escala 2), Extract Class (`TotalMercado`) | `totalArredondaCadaLinhaEOFreteComHalfEven`, `todoValorMonetarioTemEscalaExatamenteDois` | c94121c, eb7e24c |
-| 2 | Número mágico (`999999999`, `100`, `100.0`) | Replace Magic Number with Constant (`CASAS_DE_DINHEIRO`); o "maior total possível" virou "ainda não há vencedor" | `loteAcimaDoAntigoNumeroMagicoAindaTemVencedorETotalExato` | c94121c, 5b71a9b |
+| 1 | Obsessão por primitivos (dinheiro em `double`) | *Replace Primitive with Object* (`BigDecimal` com escala 2), Extract Class (`TotalMercado`) | `totalArredondaCadaLinhaEOFreteComHalfEven`, `todoValorMonetarioTemEscalaExatamenteDois` | c94121c, eb7e24c |
+| 2 | Número mágico (`999999999`, `100`, `100.0`) | *Replace Magic Number with Symbolic Constant* (`CASAS_DE_DINHEIRO`); o "maior total possível" virou "ainda não há vencedor" | `loteAcimaDoAntigoNumeroMagicoAindaTemVencedorETotalExato` | c94121c, 5b71a9b |
 | 3 | Código morto (acumulador `double totalLote`) | Remove Dead Code | testes da RN-05 | 9e89b5a |
 | 4 | Condicional complexa (total menor ou empate com nome menor) | Decompose Conditional (`TotalMercado.ehMelhor`) | `empateNoTotalVenceOMenorNomeMesmoInformadoDepois`, `empateSoDepoisDeArredondarTambemUsaONome` | c245f1a |
 
