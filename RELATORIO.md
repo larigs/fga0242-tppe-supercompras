@@ -150,3 +150,34 @@ Antes: `fecharRodada` guardava só a melhor cotação e comprava só dela; se a 
 
 ### Decisões e limitações
 "Mesmo mercado" = mesma instância (identidade); dois objetos diferentes com o mesmo nome são dois mercados. As listas são consumidas logo após a compra confirmada, antes de fracionar e gravar: se o fracionamento ou o banco falharem, a compra já existe e não pode ser repetida (por isso a exceção leva protocolo e mercado). A validação completa da cotação (preço ≥ 0,01, frete ≥ 0, nome em branco) é da RN-04 (pacote 3); o pacote 6 só trouxe o que a RN-08 exige (preços copiados só do lote, `Error` propagando na cotação). Enquanto a RN-04 não entra, um mercado com preço zero é comprado e o fracionamento lança `IllegalArgumentException` depois da compra.
+
+## Pacote 3 (Lote e cotação: RN-03 e RN-04)
+
+### Arquitetura da cotação
+Antes (já com o pacote 6): `cotar` lia o nome do mercado, copiava só os preços dos SKUs do lote (`copiarPrecos`), pedia o frete e calculava o total; `MercadoIndisponivelException` e `RuntimeException` desqualificavam o mercado com um aviso no log em uma linha, e `Error` propagava. O lote já era entregue imutável (RN-03) e preço ausente ou frete nulo já desqualificavam. Faltava o resto da RN-04: um mercado com nome nulo ou em branco, preço abaixo de 0,01 ou frete negativo era cotado normalmente e, por ser o mais barato, vencia; com preço zero ou frete negativo a compra era feita e a rodada terminava em `IllegalArgumentException` no `Fracionamento`. Depois: as três condições são conferidas onde o valor é lido. O nome, logo depois de `nome()`; o preço, em `copiarPrecos`, junto com a checagem de preço ausente (`PRECO_MINIMO = 0.01`); o frete, logo depois de `frete(lote)`. Cada uma lança `IllegalArgumentException`, que cai no mesmo `catch` de desqualificação: há um só caminho para "mercado ruim", com o mesmo registro em log.
+
+### Smells e refatorações
+Nenhuma refatoração neste pacote: a mudança são três condições dentro de métodos que o pacote 6 já tinha extraído (`cotar` e `copiarPrecos`).
+
+### TDD
+| Regra | Teste(s) | Vermelho (`test:`) | Verde (`feat:`/`fix:`) | Refatoração |
+|---|---|---|---|---|
+| RN-04 (nome) | `nomeNuloDesqualificaOMercado`, `nomeVazioOuEmBrancoDesqualificaOMercado` | 1e0a456 | 76e54bf | (não precisou) |
+| RN-04 (preço) | `precoZeroDesqualificaOMercado`, `precoAbaixoDeUmCentavoDesqualificaOMercado`, `precoNegativoDesqualificaOMercado`, `precoDeUmCentavoEComMaisDeDuasCasasEAceito` | 1e0a456 | 76e54bf | (não precisou) |
+| RN-04 (frete) | `freteNegativoDesqualificaOMercado`, `freteZeroEAceito` | 1e0a456 | 76e54bf | (não precisou) |
+| RN-04 (só inválidos) | `soMercadosInvalidosLancaSemCotacaoValida` | 1e0a456 | 76e54bf | (não precisou) |
+| RN-04 (log) | `desqualificacaoVaiParaOLogEmUmaLinha` | 1e0a456 | 76e54bf | (não precisou) |
+
+`precoDeUmCentavoEComMaisDeDuasCasasEAceito` e `freteZeroEAceito` já passavam ao nascer: são os limites aceitos pela regra (caracterização). Prova de que conseguem falhar (mutação não commitada): trocar `preco.compareTo(PRECO_MINIMO) < 0` por `<= 0` derruba só o teste de um centavo; trocar `frete.signum() < 0` por `<= 0` derruba o de frete zero (e todos os testes que usam frete zero); trocar `nome.isBlank()` por `nome.isEmpty()` derruba os testes de nome em branco.
+
+### Defesas
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Validação na fronteira com o sistema externo (nome, preço mínimo, frete não negativo) | `cotar`, `copiarPrecos` | mercado com nome nulo ou em branco, preço zero, negativo ou fração de centavo, frete negativo | os testes de nome, preço e frete do `LoteECotacaoTest` | uma comparação por SKU e duas por mercado |
+| Log seguro na desqualificação (uma linha; mecanismo do pacote 6) | `umaLinha` em `cotar` | nome de mercado com `\n` forjando registro | `desqualificacaoVaiParaOLogEmUmaLinha` | um `replaceAll` por registro |
+
+### Onde não aplicamos defesa
+Não há limite superior para preço nem para frete: a RN-04 não pede, e um valor alto só torna o mercado mais caro. O nome não é validado além de nulo e em branco (pode ter qualquer caractere): ele só vai para o resultado, para o banco (RN-11, pacote 7) e para o log saneado. O motivo exato da desqualificação fica na mensagem da exceção e não vai para o log, que registra só o nome saneado e o tipo da exceção, como o pacote 6 já fazia.
+
+### Decisões e limitações
+O nome é conferido antes de pedir os preços: um mercado sem nome nem chega a ser cotado. A checagem de frete nulo em `TotalMercado.calcular` continua como pré-condição para outros chamadores, mas no fluxo da rodada o frete chega a ela já validado. Com a RN-04 completa, todo comprador tem subtotal de pelo menos 1 centavo e o frete nunca é negativo, então a limitação registrada nos pacotes 5 e 6 (`IllegalArgumentException` no fracionamento depois da compra com preço zero) deixa de acontecer.
