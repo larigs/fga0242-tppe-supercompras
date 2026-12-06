@@ -12,7 +12,6 @@ public class SistemaCompras {
     public List<Mercado> mercados;
     public PedidoRepositorio repo;
     public Map<String, Map<String, Integer>> listas = new LinkedHashMap<>();
-    static int contador = 0;
     private static final String MSG_LISTA_DUPLICADA = "lista já enviada nesta rodada";
     private static final Logger LOG = Logger.getLogger(SistemaCompras.class.getName());
 
@@ -95,7 +94,6 @@ public class SistemaCompras {
             // a rodada trabalha sobre esta copia, em ordem crescente de comprador
             pendentes = new TreeMap<>(listas);
         }
-        contador++;
         // junta todas as listas
         Map<String, Integer> lote = new TreeMap<>();
         for (String c : pendentes.keySet()) {
