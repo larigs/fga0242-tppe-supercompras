@@ -46,12 +46,12 @@ Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACO
 | 4 | Método longo | `salvar`, `buscarPorComprador` | Refatoração: *Extract Method* | `PedidoRepositorioJdbcTest` (transação, ida e volta) | bb3b207 |
 | 5 | Constantes mágicas (*strings* literais anônimas de SQL no meio do código, parte de `PedidoRepositorioJdbc`/bb3b207; número `999999999`, parte de `SistemaCompras`/c94121c e 5b71a9b) | `PedidoRepositorioJdbc`, `SistemaCompras` | Refatoração: *Replace Magic Literal with Symbolic Constant* | Testes da RN-11 (parte de `PedidoRepositorioJdbc`/bb3b207), **[Inserir]** (parte de `SistemaCompras`/c94121c e 5b71a9b) | bb3b207, c94121c, 5b71a9b |
 | 6 | Consulta N+1 | `buscarPorComprador` | Refatoração: *Substitute Algorithm* (`LEFT JOIN`) | `buscarFechaTodo...`, `buscaSoDevolvePedidosDoProprioComprador` | 2eb7e29 |
-| 7 | `static contador` | `SistemaCompras` | ? | ? | 142526d |
-| 8 | Dinheiro em `double` | `SistemaCompras` | ? | ? | c94121c, eb7e24c |
-| 9 | Impressão no *log* (`println`) | `SistemaCompras` | ? | ? | f563f5a |
-| 10 | Comentário mentiroso | `SistemaCompras` | ? | ? | 9a717f1 |
-| 11 | `null` como sinal | `SistemaCompras` | **Correção** (muda comportamento): ? | 0ec8f41 |
-| 12 | catch (`Throwable`) | `SistemaCompras` | **Correção** (muda comportamento): ? | b819940 |
+| 7 | Atribuição de variável não utilizada | `SistemaCompras` | Refatoração: *Remove Dead Code* | ? | 142526d |
+| 8 | Primitive Obsession (dinheiro em `double`) | `SistemaCompras` | Refatoração: *Replace Data Value with Object* | ? | c94121c, eb7e24c |
+| 9 | Código de *debug* em produção (`println`) | `SistemaCompras` | Refatoração: *Replace Print with Logger* | ? | f563f5a |
+| 10 | Comentário mentiroso (desatualizado) | `SistemaCompras` | Refatoração: atualização do comentário | ? | 9a717f1 |
+| 11 | Primitive Obsession (`null` como sinal) | `SistemaCompras` | **Correção** (muda comportamento): ? | ? | 0ec8f41 |
+| 12 | catch (`Throwable`) | `SistemaCompras` | **Correção** (muda comportamento): ? | ? | b819940 |
 
 <!-- TODO? ### Onde não foi aplicada refatoração -->
 
