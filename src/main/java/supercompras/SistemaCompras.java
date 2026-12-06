@@ -60,7 +60,7 @@ public class SistemaCompras {
      * e separador de linha Unicode vira espaco: a mensagem fica em uma linha so.
      */
     private static String umaLinha(String textoExterno) {
-        return String.valueOf(textoExterno).replaceAll("[\\p{Cntrl}\\u2028\\u2029]", " ");
+        return String.valueOf(textoExterno).replaceAll("[\\p{Cntrl}\\u0085\\u2028\\u2029]", " ");
     }
 
     /**
