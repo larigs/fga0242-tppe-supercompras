@@ -239,3 +239,33 @@ Caracterização antes de mexer: b556214 (ida e volta, filtro por comprador, esq
 * `ResultadoRodada` continua com campos públicos (`pedidos` incluído): o getter protege quem lê pelo contrato, mas o encapsulamento dos campos (Encapsulate Field, `refactor:` sem tocar teste) fica para o pacote 8, depois do merge deste pacote, para não brigar no mesmo método.
 * A RN-12 pede também falha de persistência tratada na rodada (`PersistenciaException` com protocolo e mercado): isso é a RN-10, do pacote 6. O `RepositorioEmMemoria` já tem `falharAoSalvar` e `tentativas` para esses testes.
 * Os commits do pacote foram feitos sobre uma main antiga e reaplicados (cherry-pick) sobre a main com os pacotes 4 e 5; o ciclo vermelho/verde foi conferido de novo commit a commit na base nova. Depois a main (com os pacotes 3 e 6) foi trazida para a branch por merge, e não por rebase, para os hashes desta seção continuarem valendo; o único conflito foi neste relatório.
+
+## Pacote 8 (Qualidade: `fecharRodada` em passos e cópia defensiva no `Pedido`)
+
+### Arquitetura do fechamento da rodada
+Antes: depois do pacote 6, `fecharRodada` já chamava `listasPendentes`, `agruparLote`, `cotar`, `comprar`, `consumir` e `gravar`, mas ainda tinha no meio o fracionamento (três chamadas a `Fracionamento`, com três cópias `melhor*` da cotação só para renomear) e um laço que montava cada `Pedido` com nove setters e calculava o total. Depois: `fecharRodada` só orquestra (`listasPendentes`, `agruparLote`, `comprar`, `consumir`, `fracionar`, `montarPedido`, `gravar`). `fracionar` devolve um `record Fracao` (valores por SKU, subtotais e fretes de cada comprador) e `montarPedido` devolve o `Pedido` pronto.
+
+### Smells e refatorações
+| # | Smell | Onde estava | Refatoração | Teste que protegeu | Commit |
+|---|---|---|---|---|---|
+| 1 | Método longo, com Feature Envy (o laço do `fecharRodada` montava o `Pedido` com nove setters e calculava o total só com dados do pedido) | `SistemaCompras.fecharRodada` | Extract Method (`montarPedido`) | testes dos pacotes 2 a 7 (169, sem alteração): `DinheiroTest` (RN-09: id e total do pedido), `FracionamentoTest`, `ResultadoImutavelTest` | fbafb2b |
+| 2 | Método longo, parte 2 (fracionamento misturado com a montagem do resultado, e variáveis `melhorPrecos`, `melhorFrete`, `melhorTotal` que só repetiam a cotação) | `SistemaCompras.fecharRodada` | Extract Method (`fracionar`, `record Fracao`), Inline Temp (`melhor*`) | `FracionamentoTest`, `DinheiroTest` (169, sem alteração) | 7e6cfd1 |
+
+### TDD
+| Regra | Teste(s) | Vermelho (`test:`) | Verde (`feat:`) | Refatoração |
+|---|---|---|---|---|
+| RN-12 (o `Pedido` não guarda a referência do mapa recebido) | `alterarOMapaDeItensDepoisDoSetItensNaoMudaOPedido`, `alterarOMapaDeValoresDepoisDoSetValoresPorSkuNaoMudaOPedido` (em `PedidoDefensivoTest`) | 7493b30 | 13cca74 | (não precisou) |
+
+No vermelho a classe compila e os dois testes falham (o `Pedido` guardava a referência). Prova de que conseguem falhar com a defesa pronta (mutação não commitada): voltar os setters para `this.itens = itens` e `this.valoresPorSku = v` derruba os dois.
+
+### Defesas
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Cópia defensiva na entrada | `Pedido.setItens`, `Pedido.setValoresPorSku` | quem cria o `Pedido` por fora altera o mapa original depois de entregá-lo | `alterarOMapaDeItensDepois...`, `alterarOMapaDeValoresDepois...` | uma cópia por setter |
+| Imutabilidade na saída (`Pedido.congelar`) | `montarPedido` e `PedidoRepositorioJdbc.lerPedidos` | quem recebe o resultado da rodada ou o pedido lido altera os mapas | `ResultadoImutavelTest`, `PedidoRepositorioJdbcTest` (mapas lidos), `RepositorioEmMemoriaTest` | uma visão por mapa |
+
+### Onde não aplicamos defesa
+O setter não valida o conteúdo dos mapas (SKU, quantidade, valor): o `Pedido` nasce dentro do `SistemaCompras`, depois da barricada da entrada (RN-01 e RN-02) e do fracionamento (RN-07), e o repositório só devolve o que ele mesmo gravou. `Pedido.congelar` não é chamado por quem monta um `Pedido` de teste: lá os mapas continuam alteráveis de propósito, para os testes provarem que o repositório guarda cópia.
+
+### Decisões e limitações
+A cópia do setter é um `LinkedHashMap` mutável, e não `Map.copyOf`, por dois motivos. Os testes do repositório (`PedidoRepositorioJdbcContratoTest`, `PedidoRepositorioJdbcTest`) alteram `getItens()` de um pedido montado por setters para provar que o repositório guardou uma cópia, e `Map.copyOf` não deixaria. E `Map.copyOf` não garante a ordem de iteração, que o `LinkedHashMap` mantém. A imutabilidade da RN-12 passou a depender de quem entrega o pedido chamar `congelar()` (`montarPedido` e `lerPedidos`); antes dependia de o `Pedido` guardar o mapa imutável que recebia. Para isso, `lerPedidos` passou a entregar os mapas ao pedido prontos, no fim de cada grupo de linhas, e o dublê `RepositorioEmMemoria` (apoio de teste, sem alterar nenhum método de teste) chama `congelar()` como o JDBC. Limitações: o `Pedido` continua com setters públicos e o `ResultadoRodada` continua com campos públicos (pacote 7 deixou o encapsulamento para o pacote 8; fica para uma próxima).
