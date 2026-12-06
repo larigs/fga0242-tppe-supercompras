@@ -69,8 +69,12 @@ public class SistemaCompras {
         return Collections.unmodifiableMap(copia);
     }
 
-    // fecha a rodada: cota, compra e divide
-    public ResultadoRodada fecharRodada() {
+    /**
+     * Fecha a rodada: cota, compra, fraciona e grava. synchronized: duas chamadas
+     * simultaneas nao podem comprar o mesmo lote duas vezes. receberLista usa outra
+     * trava (a de listas) e nao fica bloqueado enquanto os mercados respondem.
+     */
+    public synchronized ResultadoRodada fecharRodada() {
         // pre-condicao sobre o ESTADO do objeto (nao sobre argumento): sem listas nao ha rodada
         Map<String, Map<String, Integer>> pendentes;
         synchronized (listas) {
@@ -139,8 +143,9 @@ public class SistemaCompras {
         }
         // RN-10: compra confirmada encerra a rodada. Consome as listas ja, antes de gravar:
         // se o banco falhar, uma nova chamada nao pode comprar o mesmo lote de novo
+        // so as listas desta rodada: quem enviou durante a compra fica para a proxima
         synchronized (listas) {
-            listas.clear();
+            listas.keySet().removeAll(pendentes.keySet());
         }
         Map<String, BigDecimal> melhorPrecos = vendeu.precos();
         BigDecimal melhorFrete = vendeu.frete();
