@@ -86,82 +86,14 @@ public class SistemaCompras {
      * trava (a de listas) e nao fica bloqueado enquanto os mercados respondem.
      */
     public synchronized ResultadoRodada fecharRodada() {
-        // pre-condicao sobre o ESTADO do objeto (nao sobre argumento): sem listas nao ha rodada
-        Map<String, Map<String, Integer>> pendentes;
-        synchronized (listas) {
-            if (listas.isEmpty()) {
-                throw new IllegalStateException("nao ha listas pendentes para fechar a rodada");
-            }
-            // a rodada trabalha sobre esta copia, em ordem crescente de comprador
-            pendentes = new TreeMap<>(listas);
-        }
-        // junta todas as listas
-        Map<String, Integer> lote = new TreeMap<>();
-        for (String c : pendentes.keySet()) {
-            Map<String, Integer> l = pendentes.get(c);
-            for (String sku : l.keySet()) {
-                if (lote.containsKey(sku)) {
-                    lote.put(sku, lote.get(sku) + l.get(sku));
-                } else {
-                    lote.put(sku, l.get(sku));
-                }
-            }
-        }
-        // o lote vai para sistemas externos: imutavel (RN-03, RN-08)
-        lote = Collections.unmodifiableMap(lote);
-        // pede cotacao pra todo mundo
-        List<Cotacao> cotacoes = new ArrayList<>();
-        // por identidade: equals/hashCode sao codigo do mercado, que nao e confiavel
-        Set<Mercado> jaCotados = Collections.newSetFromMap(new IdentityHashMap<>());
-        for (Mercado m : mercados) {
-            if (!jaCotados.add(m)) {
-                continue; // RN-08: o mesmo mercado nunca e tentado duas vezes
-            }
-            String nome = null;
-            try {
-                nome = m.nome();
-                Map<String, BigDecimal> precos = copiarPrecos(lote, m.cotarPrecosUnitarios(lote));
-                BigDecimal frete = m.frete(lote);
-                BigDecimal total = TotalMercado.calcular(lote, precos, frete);
-                cotacoes.add(new Cotacao(m, nome, precos, frete, total));
-            } catch (MercadoIndisponivelException | RuntimeException falha) {
-                // mercado desqualificado; Error nao e capturado (RN-04)
-                LOG.warning("Mercado desqualificado na cotacao: " + umaLinha(nome)
-                        + " (" + falha.getClass().getSimpleName() + ")");
-            }
-        }
-        if (cotacoes.isEmpty()) {
-            throw new SemCotacaoValidaException("nenhum mercado apresentou cotacao valida");
-        }
-        cotacoes.sort(Cotacao.MAIS_BARATA_PRIMEIRO);
-        // RN-08: fail-over da mais barata para a mais cara; para na primeira compra aceita
-        Cotacao vendeu = null;
-        String protocolo = null;
-        for (Cotacao cotacao : cotacoes) {
-            try {
-                protocolo = cotacao.mercado().comprar(lote, cotacao.precos());
-            } catch (MercadoIndisponivelException | RuntimeException falha) {
-                // Error nao e capturado: problema da JVM nao e "mercado ruim" e deve propagar
-                LOG.warning("Compra recusada pelo mercado " + umaLinha(cotacao.nome())
-                        + " (" + falha.getClass().getSimpleName() + ")");
-                continue;
-            }
-            if (protocolo != null && !protocolo.isBlank()) {
-                vendeu = cotacao;
-                break;
-            }
-            LOG.warning("Compra recusada pelo mercado " + umaLinha(cotacao.nome()) + " (protocolo vazio)");
-        }
-        if (vendeu == null) {
-            // as listas nao foram tocadas: continuam pendentes para uma nova tentativa
-            throw new CompraNaoRealizadaException("nenhum mercado com cotacao valida aceitou a compra");
-        }
+        Map<String, Map<String, Integer>> pendentes = listasPendentes();
+        Map<String, Integer> lote = agruparLote(pendentes);
+        Compra compra = comprar(lote, cotar(lote));
         // RN-10: compra confirmada encerra a rodada. Consome as listas ja, antes de gravar:
         // se o banco falhar, uma nova chamada nao pode comprar o mesmo lote de novo
-        // so as listas desta rodada: quem enviou durante a compra fica para a proxima
-        synchronized (listas) {
-            listas.keySet().removeAll(pendentes.keySet());
-        }
+        consumir(pendentes);
+        Cotacao vendeu = compra.cotacao();
+        String protocolo = compra.protocolo();
         Map<String, BigDecimal> melhorPrecos = vendeu.precos();
         BigDecimal melhorFrete = vendeu.frete();
         BigDecimal melhorTotal = vendeu.total();
@@ -193,6 +125,104 @@ public class SistemaCompras {
         r.totalLote = melhorTotal;
         gravar(r.pedidos, vendeu.nome(), protocolo);
         return r;
+    }
+
+    /** Compra confirmada: a cotacao de quem vendeu e o protocolo devolvido. */
+    private record Compra(Cotacao cotacao, String protocolo) {
+    }
+
+    /**
+     * Copia das listas pendentes, em ordem crescente de comprador, tirada sob a
+     * trava de receberLista. A rodada inteira trabalha sobre esta copia.
+     *
+     * @throws IllegalStateException se nao ha listas pendentes (RN-10). Pre-condicao
+     *         sobre o ESTADO do objeto, nao sobre um argumento.
+     */
+    private Map<String, Map<String, Integer>> listasPendentes() {
+        synchronized (listas) {
+            if (listas.isEmpty()) {
+                throw new IllegalStateException("nao ha listas pendentes para fechar a rodada");
+            }
+            return new TreeMap<>(listas);
+        }
+    }
+
+    /** RN-03: soma por SKU de todas as listas. Imutavel: vai para sistemas externos. */
+    private static Map<String, Integer> agruparLote(Map<String, Map<String, Integer>> pendentes) {
+        Map<String, Integer> lote = new TreeMap<>();
+        for (Map<String, Integer> lista : pendentes.values()) {
+            for (Map.Entry<String, Integer> item : lista.entrySet()) {
+                lote.merge(item.getKey(), item.getValue(), Integer::sum);
+            }
+        }
+        return Collections.unmodifiableMap(lote);
+    }
+
+    /**
+     * Pede cotacao a cada mercado (uma vez por instancia) e devolve as validas, da
+     * mais barata para a mais cara (RN-05, RN-06).
+     *
+     * @throws SemCotacaoValidaException se nenhum mercado cotou (RN-08)
+     */
+    private List<Cotacao> cotar(Map<String, Integer> lote) {
+        List<Cotacao> cotacoes = new ArrayList<>();
+        // por identidade: equals/hashCode sao codigo do mercado, que nao e confiavel
+        Set<Mercado> jaCotados = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (Mercado m : mercados) {
+            if (!jaCotados.add(m)) {
+                continue; // RN-08: o mesmo mercado nunca e tentado duas vezes
+            }
+            String nome = null;
+            try {
+                nome = m.nome();
+                Map<String, BigDecimal> precos = copiarPrecos(lote, m.cotarPrecosUnitarios(lote));
+                BigDecimal frete = m.frete(lote);
+                BigDecimal total = TotalMercado.calcular(lote, precos, frete);
+                cotacoes.add(new Cotacao(m, nome, precos, frete, total));
+            } catch (MercadoIndisponivelException | RuntimeException falha) {
+                // mercado desqualificado; Error nao e capturado (RN-04)
+                LOG.warning("Mercado desqualificado na cotacao: " + umaLinha(nome)
+                        + " (" + falha.getClass().getSimpleName() + ")");
+            }
+        }
+        if (cotacoes.isEmpty()) {
+            throw new SemCotacaoValidaException("nenhum mercado apresentou cotacao valida");
+        }
+        cotacoes.sort(Cotacao.MAIS_BARATA_PRIMEIRO);
+        return cotacoes;
+    }
+
+    /**
+     * RN-08: fail-over da mais barata para a mais cara; para na primeira compra
+     * aceita. Falha = MercadoIndisponivelException, RuntimeException ou protocolo
+     * nulo/em branco. Error nao e capturado: problema da JVM nao e "mercado ruim".
+     *
+     * @throws CompraNaoRealizadaException se nenhum mercado aceitou; as listas nao
+     *         foram tocadas e continuam pendentes para uma nova tentativa
+     */
+    private static Compra comprar(Map<String, Integer> lote, List<Cotacao> cotacoes) {
+        for (Cotacao cotacao : cotacoes) {
+            String protocolo;
+            try {
+                protocolo = cotacao.mercado().comprar(lote, cotacao.precos());
+            } catch (MercadoIndisponivelException | RuntimeException falha) {
+                LOG.warning("Compra recusada pelo mercado " + umaLinha(cotacao.nome())
+                        + " (" + falha.getClass().getSimpleName() + ")");
+                continue;
+            }
+            if (protocolo != null && !protocolo.isBlank()) {
+                return new Compra(cotacao, protocolo);
+            }
+            LOG.warning("Compra recusada pelo mercado " + umaLinha(cotacao.nome()) + " (protocolo vazio)");
+        }
+        throw new CompraNaoRealizadaException("nenhum mercado com cotacao valida aceitou a compra");
+    }
+
+    /** Remove so as listas desta rodada: quem enviou durante a compra fica para a proxima. */
+    private void consumir(Map<String, Map<String, Integer>> pendentes) {
+        synchronized (listas) {
+            listas.keySet().removeAll(pendentes.keySet());
+        }
     }
 
     /**
