@@ -114,24 +114,30 @@ public class SistemaCompras {
         Map<String, BigDecimal> fretes = Fracionamento.fretes(melhorFrete, subtotais);
         // monta um pedido por comprador
         for (String c : pendentes.keySet()) {
-            Map<String, Integer> l = pendentes.get(c);
-            Pedido p = new Pedido();
-            p.setId(protocolo + "-" + c);
-            p.setCompradorId(c);
-            p.setMercado(vendeu.nome());
-            p.setProtocolo(protocolo);
-            p.setItens(l);
-            // RN-12: copia imutavel, quem recebe o pedido nao altera os valores
-            p.setValoresPorSku(Map.copyOf(valoresPorComprador.get(c)));
-            p.setSubtotal(subtotais.get(c));
-            p.setFrete(fretes.get(c));
-            p.setTotal(subtotais.get(c).add(fretes.get(c)));
-            r.pedidos.add(p);
+            r.pedidos.add(montarPedido(c, pendentes.get(c), vendeu, protocolo,
+                    valoresPorComprador.get(c), subtotais.get(c), fretes.get(c)));
         }
         r.pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
         r.totalLote = melhorTotal;
         gravar(r.pedidos, vendeu.nome(), protocolo);
         return r;
+    }
+
+    /** Monta o pedido de um comprador a partir do que o fracionamento (RN-07) devolveu para ele. */
+    private static Pedido montarPedido(String comprador, Map<String, Integer> itens, Cotacao vendeu,
+            String protocolo, Map<String, BigDecimal> valores, BigDecimal subtotal, BigDecimal frete) {
+        Pedido p = new Pedido();
+        p.setId(protocolo + "-" + comprador);
+        p.setCompradorId(comprador);
+        p.setMercado(vendeu.nome());
+        p.setProtocolo(protocolo);
+        p.setItens(itens);
+        // RN-12: copia imutavel, quem recebe o pedido nao altera os valores
+        p.setValoresPorSku(Map.copyOf(valores));
+        p.setSubtotal(subtotal);
+        p.setFrete(frete);
+        p.setTotal(subtotal.add(frete));
+        return p;
     }
 
     /** Compra confirmada: a cotacao de quem vendeu e o protocolo devolvido. */
