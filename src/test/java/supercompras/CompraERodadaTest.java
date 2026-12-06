@@ -211,4 +211,72 @@ public class CompraERodadaTest {
         assertThrows(IllegalStateException.class, sistema::fecharRodada);
         assertEquals("as listas foram consumidas: nao ha segunda compra", 1, barato.compras);
     }
+
+    // ---------------------------------------------------------------- RN-08: fail-over
+
+    private static BigDecimal somaDosTotais(ResultadoRodada rodada) {
+        BigDecimal soma = new BigDecimal("0.00");
+        for (Pedido p : rodada.getPedidos()) {
+            soma = soma.add(p.getTotal());
+        }
+        return soma;
+    }
+
+    @Test
+    public void maisBaratoIndisponivelCompraNoSeguinteENuncaChamaOTerceiro() {
+        MercadoDeTeste caro = new MercadoDeTeste("Caro", "3.00", aceita("P-CARO"));
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", indisponivel());
+        MercadoDeTeste medio = new MercadoDeTeste("Medio", "2.00", aceita("P-MEDIO"));
+        SistemaCompras sistema = sistemaCom(caro, barato, medio); // a ordem informada nao importa
+        receberListas(sistema);
+
+        ResultadoRodada rodada = sistema.fecharRodada();
+
+        assertEquals("Medio", rodada.getMercadoVencedor());
+        assertEquals("P-MEDIO", rodada.getProtocolo());
+        assertEquals("total de quem vendeu, nao do mais barato", new BigDecimal("14.00"), rodada.getTotalLote());
+        assertEquals(1, barato.compras);
+        assertEquals(1, medio.compras);
+        assertEquals("depois da primeira compra aceita ninguem mais e chamado", 0, caro.compras);
+        for (Pedido p : rodada.getPedidos()) {
+            assertEquals("Medio", p.getMercado());
+            assertEquals("P-MEDIO", p.getProtocolo());
+            assertEquals("P-MEDIO-" + p.getCompradorId(), p.getId());
+        }
+        assertEquals(rodada.getTotalLote(), somaDosTotais(rodada));
+    }
+
+    @Test
+    public void runtimeExceptionProtocoloNuloOuEmBrancoTambemSaoFalhaDeCompra() {
+        // mesmo total: a ordem de tentativa e a do nome (RN-06)
+        MercadoDeTeste quebrado = new MercadoDeTeste("A-quebrado", "1.00", quebra());
+        MercadoDeTeste nulo = new MercadoDeTeste("B-nulo", "1.00", aceita(null));
+        MercadoDeTeste branco = new MercadoDeTeste("C-branco", "1.00", aceita(" \t "));
+        MercadoDeTeste bom = new MercadoDeTeste("D-bom", "1.00", aceita("P-BOM"));
+        SistemaCompras sistema = sistemaCom(bom, branco, nulo, quebrado);
+        receberListas(sistema);
+
+        ResultadoRodada rodada = sistema.fecharRodada();
+
+        assertEquals("D-bom", rodada.getMercadoVencedor());
+        assertEquals("P-BOM", rodada.getProtocolo());
+        assertEquals(1, quebrado.compras);
+        assertEquals(1, nulo.compras);
+        assertEquals(1, branco.compras);
+        assertEquals(1, bom.compras);
+    }
+
+    @Test
+    public void primeiraCompraAceitaEncerraENuncaCompraDeDoisMercados() {
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", aceita("P-BARATO"));
+        MercadoDeTeste medio = new MercadoDeTeste("Medio", "2.00", aceita("P-MEDIO"));
+        SistemaCompras sistema = sistemaCom(medio, barato);
+        receberListas(sistema);
+
+        ResultadoRodada rodada = sistema.fecharRodada();
+
+        assertEquals("Barato", rodada.getMercadoVencedor());
+        assertEquals(1, barato.compras);
+        assertEquals(0, medio.compras);
+    }
 }
