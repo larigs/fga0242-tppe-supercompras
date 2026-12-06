@@ -52,6 +52,12 @@ public class SistemaCompras {
 
     // fecha a rodada: cota, compra e divide
     public ResultadoRodada fecharRodada() {
+        // pre-condicao sobre o ESTADO do objeto (nao sobre argumento): sem listas nao ha rodada
+        synchronized (listas) {
+            if (listas.isEmpty()) {
+                throw new IllegalStateException("nao ha listas pendentes para fechar a rodada");
+            }
+        }
         contador++;
         // junta todas as listas
         Map<String, Integer> lote = new TreeMap<>();
