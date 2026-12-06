@@ -425,4 +425,18 @@ public class CompraERodadaTest {
         assertSame("causa e a primeira falha original", primeira, e.getCause());
         assertArrayEquals("as demais ficam suprimidas", new Throwable[] {segunda}, e.getSuppressed());
     }
+
+    @Test
+    public void falhaDePersistenciaEncerraARodadaSemPermitirSegundaCompra() {
+        repo.falhas.put("bia", new PersistenciaException("banco caiu", new java.sql.SQLException("simulada")));
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", aceita("P-1"));
+        SistemaCompras sistema = sistemaCom(barato);
+        receberListas(sistema);
+
+        assertThrows(PersistenciaException.class, sistema::fecharRodada);
+
+        // a compra foi confirmada: as listas foram consumidas e nao ha como comprar de novo
+        assertThrows(IllegalStateException.class, sistema::fecharRodada);
+        assertEquals(1, barato.compras);
+    }
 }
