@@ -21,7 +21,7 @@
 | Entrada (RN-02) | Fronteiras válidas de 1 e 20 itens e de quantidade 1 e 999; SKU válido | 2c1e259, c6114f2, 71b1b1b | Larissa |
 | Lista pendente | Segunda lista rejeitada não altera a primeira | 63b58d8 | Larissa |
 | Rodada | Reenvio após rodada concluída (fecharRodada já limpava as listas) | 0c5967c | Larissa |
-| Rodada | "Caso feliz" completo, dois compradores viram dois pedidos | 2dbf705 | Larissa |
+| Rodada | *Caso feliz* completo, dois compradores viram dois pedidos | 2dbf705 | Larissa |
 | Entrada hostil | Mapa que "mente" em `entrySet`, `get` e `size` (parte de 6254265); `Error` propaga (parte de a46277e) | 6254265, a46277e | Larissa e Thiago Tonin |
 | Repositório JDBC | Ida e volta, filtro por comprador, esquema idempotente, conexão nunca fechada | b556214 | Victor |
 | Compra (RN-08) | Primeira compra aceita encerra e nunca compra de dois mercados | d0aaa55 | João Victor |
@@ -41,17 +41,20 @@ Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACO
 | # | *Smell* | Onde estava | Refatoração / Correção | Teste que protegeu | Commit |
 |---|---|---|---|---|---|
 | 1 | Exposição de estruturas internas | `ResultadoRodada`, pedidos lidos do repositório | Refatoração: *Encapsulate Collection* | `ResultadoImutavelTest`, `listaDevolvidaPelaBusca...` | d3bd411, 00064d1 |
-| 2 | Campos públicos | `ResultadoRodada`, `SistemaCompras` | Refatoração: *Encapsulate Field* | Pendente (Pacote 8, parte de `ResultadoRodada`), **[Inserir]** (parte de `SistemaCompras`/93426fb) | Pendente (Pacote 8), 93426fb |
-| 3 | Exceções engolidas | `PedidoRepositorioJdbc` | **Correção** (muda comportamento, RN-12): `PersistenciaException` com causa | `buscarComBancoForaDoAr...`, `construtorComBancoForaDoAr...`, `salvarDuasVezes...` | adb9669 (Vermelho) → fc65fe7 (Verde) |
-| 4 | Método longo | `salvar`, `buscarPorComprador` | Refatoração: *Extract Method* | `PedidoRepositorioJdbcTest` (transação, ida e volta) | bb3b207 |
-| 5 | Constantes mágicas (*strings* literais anônimas de SQL no meio do código, parte de `PedidoRepositorioJdbc`/bb3b207; número `999999999`, parte de `SistemaCompras`/c94121c e 5b71a9b) | `PedidoRepositorioJdbc`, `SistemaCompras` | Refatoração: *Replace Magic Literal with Symbolic Constant* | Testes da RN-11 (parte de `PedidoRepositorioJdbc`/bb3b207), **[Inserir]** (parte de `SistemaCompras`/c94121c e 5b71a9b) | bb3b207, c94121c, 5b71a9b |
-| 6 | Consulta N+1 | `buscarPorComprador` | Refatoração: *Substitute Algorithm* (`LEFT JOIN`) | `buscarFechaTodo...`, `buscaSoDevolvePedidosDoProprioComprador` | 2eb7e29 |
-| 7 | Atribuição de variável não utilizada | `SistemaCompras` | Refatoração: *Remove Dead Code* | ? | 142526d |
-| 8 | Primitive Obsession (dinheiro em `double`) | `SistemaCompras` | Refatoração: *Replace Data Value with Object* | ? | c94121c, eb7e24c |
-| 9 | Código de *debug* em produção (`println`) | `SistemaCompras` | Refatoração: *Replace Print with Logger* | ? | f563f5a |
-| 10 | Comentário mentiroso (desatualizado) | `SistemaCompras` | Refatoração: atualização do comentário | ? | 9a717f1 |
-| 11 | Primitive Obsession (`null` como sinal) | `SistemaCompras` | **Correção** (muda comportamento): ? | ? | 0ec8f41 |
-| 12 | catch (`Throwable`) | `SistemaCompras` | **Correção** (muda comportamento): ? | ? | b819940 |
+| 2 | Campos públicos | `ResultadoRodada`, `SistemaCompras` | Refatoração: *Encapsulate Field* | Não feito, limitação conhecida (Pacote 8, parte de `ResultadoRodada`); **[Inserir]** (parte de `SistemaCompras`/93426fb) | Não feito, limitação conhecida (Pacote 8, parte de `ResultadoRodada`); 93426fb (parte de `SistemaCompras`) |
+| 3 | Exceções *engolidas* | `PedidoRepositorioJdbc` | **Correção** (muda comportamento, RN-12): `PersistenciaException` com causa | `buscarComBancoForaDoAr...`, `construtorComBancoForaDoAr...`, `salvarDuasVezes...` | adb9669 (Vermelho) → fc65fe7 (Verde) |
+| 4 | Método longo | `salvar()`, `buscarPorComprador()` | Refatoração: *Extract Method* | `PedidoRepositorioJdbcTest` (transação, ida e volta) | bb3b207 |
+| 5 | Responsabilidades misturadas | `salvar()`, `buscarPorComprador()` | Refatoração: *Extract Method* | `PedidoRepositorioJdbcTest` (transação, ida e volta) | bb3b207 |
+| 6 | Constantes mágicas (*strings* literais anônimas de SQL no meio do código) | `PedidoRepositorioJdbc` | Refatoração: *Replace Magic Literal with Symbolic Constant* | Testes da RN-11 | bb3b207 |
+| 7 | Constantes mágicas (número `999999999`) | `SistemaCompras` | Refatoração: *Replace Magic Literal with Symbolic Constant* | `loteAcimaDoAntigoNumeroMagicoAindaTemVencedorETotalExato` | c94121c, 5b71a9b |
+| 8 | Consulta N+1 | `buscarPorComprador` | Refatoração: *Substitute Algorithm* (`LEFT JOIN`) | `buscarFechaTodo...`, `buscaSoDevolvePedidosDoProprioComprador` | 2eb7e29 |
+| 9 | Estado estático / código morto (`contador` escrito mas nunca lido) | `SistemaCompras` | Refatoração: *Remove Dead Code* | Suíte verde (nada lia o contador) | 142526d |
+| 10 | Obsessão por primitivos (dinheiro em `double`) | `SistemaCompras` | Refatoração: *Replace Data Value with Object* | `totalArredondaCadaLinhaEOFreteComHalfEven`, `todoValorMonetarioTemEscalaExatamenteDois` | c94121c, eb7e24c |
+| 11 | Código de *debug* em produção (`println`) | `SistemaCompras` | Refatoração: *Replace Print with Logger* | `listaAceitaNaoGeraWarningNemEscreveNoConsole` | f563f5a |
+| 12 | Comentário mentiroso (desatualizado) | `SistemaCompras` | Refatoração: atualização do comentário (sem nome de catálogo) | — | 9a717f1 |
+| 13 | `null` como sinal de erro | `SistemaCompras` | **Correção** (muda comportamento): `SemCotacaoValidaException` e `CompraNaoRealizadaException` no lugar de `NullPointerException` (RN-08) | `LoteECotacaoTest`, `CompraERodadaTest` | 0ec8f41 |
+| 14 | `catch (Throwable)` em `fecharRodada()` | `SistemaCompras` | **Correção** (muda comportamento): capturar só `MercadoIndisponivelException` e `RuntimeException`; `Error` propaga (RN-04, RN-08) | ? | b819940 |
+| 15 | Responsabilidades misturadas | `SistemaCompras` | Refatoração: *Extract Method* | ? | ? |
 
 <!-- TODO? ### Onde não foi aplicada refatoração -->
 
