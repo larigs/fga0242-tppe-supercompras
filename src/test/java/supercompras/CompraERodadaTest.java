@@ -321,4 +321,18 @@ public class CompraERodadaTest {
         assertEquals(3, rodada.getPedidos().size());
         assertEquals("uma tentativa por rodada", 2, barato.compras);
     }
+
+    @Test
+    public void mesmoMercadoInformadoDuasVezesECotadoETentadoUmaVezSo() {
+        MercadoDeTeste falho = new MercadoDeTeste("Falho", "1.00", indisponivel());
+        MercadoDeTeste bom = new MercadoDeTeste("Bom", "2.00", aceita("P-BOM"));
+        SistemaCompras sistema = sistemaCom(falho, falho, bom);
+        receberListas(sistema);
+
+        ResultadoRodada rodada = sistema.fecharRodada();
+
+        assertEquals("Bom", rodada.getMercadoVencedor());
+        assertEquals("nunca tente o mesmo mercado duas vezes", 1, falho.compras);
+        assertEquals(1, falho.cotacoes);
+    }
 }
