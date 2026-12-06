@@ -2,17 +2,57 @@
 
 ## Pacote 1 (*Build*, caracterização)
 
-### Smells e refatoração
+### *Build*
 
-| # | Smell | Refatoração | Teste que protegeu | Commit |
-|---|---|---|---|---|
-| 1 | Exposição de estruturas internas | Encapsulate Collection (`Pedido`, `ResultadoRodada`, `PedidoRepositorioJdbc`) | 6109c47 (Pacote 7, substituir *hash* por nome do teste) | d3bd411 (Pacote 7) |
-| 2 | Campos públicos | Encapsulate Field (`ResultadoRodada`) | Pendente, depende do pacote 6 | Pendente, depende do pacote 6 |
-| 3 | Exceções "engolidas" | _ (RN-12) | ? | ? |
-| 4 | Responsabilidades mistas | Method Extraction (`PedidoRepositorioJdbc`) | | |
-| 5 | Constantes mágicas (*strings* literais anônimas) | ? | ? | 0f3cf62 (Pacote 7)  |
-| 6 | Método longo | Extract Method (`PedidoRepositorioJdbc`) | ? | 0f3cf62 (Pacote 7) |
-| 7 | Consulta N+1 | ? (`PedidoRepositorioJdbc`) | ? | | 37d2c63 (Pacote 7) |
+* `build.sh`: Compila o código principal e os testes (Java 17).
+* `test.sh`: Compila e executa **todos** os testes de `src/test/java` (classes *Test, via `build.sh`), com asserções habilitadas (-ea).
+* `libs/`: Bibliotecas externas em `.jar`, fora dos *commits* por `.gitignore`.
+
+### Base
+
+* **Ponto de partida**: o legado do professor ([ade97c0](https://github.com/larigs/fga0242-tppe-supercompras/commit/ade97c0edb973016033938f16142b5e24b38fd4f), enunciado limpo em [28491cc](https://github.com/larigs/fga0242-tppe-supercompras/commit/28491ccbd57914aca733ffcfef3a28d578ac2400)), sem testes próprios.
+* **Resultado**: a rede de segurança é feita de testes de caracterização escritos junto de cada pacote, mais a prova por mutação de que eles conseguem falhar.
+
+### Testes de caracterização
+
+| Área | O que registra do legado | *Commit* | Autoria |
+|------|--------------------------|----------|---------|
+| Entrada (RN-01) | Comprador de 3 caracteres aceito; fronteiras de 3 e 30 e símbolos permitidos | 95308c7, 09c6c3c | Larissa |
+| Entrada (RN-02) | Fronteiras válidas de 1 e 20 itens, de quantidade 1 e 999 e SKU válido (parte de 2c1e259, c6114f2, 71b1b1b) | 95308c7, 09c6c3c | Larissa |
+| Lista pendente | Segunda lista rejeitada não altera a primeira | 63b58d8 | Larissa |
+| Rodada | Reenvio após rodada concluída (fecharRodada já limpava as listas) | 0c5967c | Larissa |
+| Rodada | "Caso feliz" completo, dois compradores viram dois pedidos | 2dbf705 | Larissa |
+| Entrada hostil | Mapa que "mente" em `entrySet`, `get` e `size` (parte de 6254265); `Error` propaga (parte de a46277e) | 2dbf705 | Larissa e Thiago Tonin |
+| Repositório JDBC | Ida e volta, filtro por comprador, esquema idempotente, conexão nunca fechada | b556214 | Victor |
+| Compra (RN-08) | Primeira compra aceita encerra e nunca compra de dois mercados | d0aaa55 | João Victor |
+| Compra (RN-08) | `Error` na compra propaga (parte de de72a9c) | de72a9c | João Victor |
+
+### Prova de que os testes conseguem falhar: [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACOES.md) (*commit* [dc9e57e](https://github.com/larigs/fga0242-tppe-supercompras/commit/dc9e57e83aca4a17c37bfc7f1bca8b647c269175))
+
+Cada teste que já nascia verde – com sucesso – foi submetido a uma quebra proposital da regra, e o teste alvo ficou vermelho – falho –. A mutação nunca foi *commitada*. Dá para repetir na defesa em cerca de 10 s.
+
+### Dublês
+
+* `ConexaoEspia`: *proxy* do JDK sobre H2. Conta recursos abertos e injeta `SQLException`.
+* `PedidoDeTeste`, `RepositorioEmMemoria` e `ContratoDoRepositorio`: os mesmos testes rodam contra o JDBC e contra o dublê.
+
+### *Smells* encontrados no legado e onde foram resolvidos
+
+| # | *Smell* | Onde estava | Refatoração / Correção | Teste que protegeu | Commit |
+|---|---|---|---|---|---|
+| 1 | Exposição de estruturas internas | `ResultadoRodada`, pedidos lidos do repositório | Refatoração: *Encapsulate Collection* | `ResultadoImutavelTest`, `listaDevolvidaPelaBusca...` | d3bd411, 00064d1 |
+| 2 | Campos públicos | `ResultadoRodada` | Refatoração: *Encapsulate Field* | Pendente (Pacote 8) | Pendente (Pacote 8) |
+| 3 | Exceções engolidas | `PedidoRepositorioJdbc` | **Correção** (muda comportamento, RN-12): `PersistenciaException` com causa | `buscarComBancoForaDoAr...`, `construtorComBancoForaDoAr...`, `salvarDuasVezes...` | adb9669 (Vermelho) → fc65fe7 (Verde) |
+| 4 | Método longo | `salvar`, `buscarPorComprador` | Refatoração: *Extract Method* | `PedidoRepositorioJdbcTest` (transação, ida e volta) | bb3b207 |
+| 5 | Constantes mágicas (*strings* literais anônimas de SQL no meio do código) | `PedidoRepositorioJdbc` | Refatoração: *Replace Magic Literal with Symbolic Constant* | Testes da RN-11 | bb3b207 |
+| 6 | Consulta N+1 | `buscarPorComprador` | Refatoração: *Substitute Algorithm* (`LEFT JOIN`) | `buscarFechaTodo...`, `buscaSoDevolvePedidosDoProprioComprador` | 2eb7e29 |
+
+<!-- TODO? ### Onde não foi aplicada refatoração -->
+
+### Limitações
+* A prova por mutação cobre só os testes do pacote 2. Os de [`b556214`](https://github.com/larigs/fga0242-tppe-supercompras/commit/b556214bb96dae477b4912c0178ebbfb9113f691) (JDBC) e de [`d0aaa55`](https://github.com/larigs/fga0242-tppe-supercompras/commit/d0aaa55067f47cb26059b2f36bbf47c58b6bf6a7)/[`de72a9c`](https://github.com/larigs/fga0242-tppe-supercompras/commit/de72a9c2a6f00375a4a43e38674f48c90f4ab7c7) (compra) não passaram por ela.
+* Não há caracterização do fecharRodada legado como um todo (cotação, total, fracionamento): os pacotes 3 a 6 foram feitos por TDD direto.
+* Os dublês oficiais de mercado hostil, lento e que altera o mapa não existem como classe compartilhada: cada pacote escreveu os seus.
 
 ## Pacote 2 (Entrada: RN-01 e RN-02)
 
