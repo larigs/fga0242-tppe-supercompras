@@ -85,7 +85,8 @@ public class SistemaCompras {
                 BigDecimal frete = m.frete(lote);
                 BigDecimal total = TotalMercado.calcular(lote, precos, frete);
                 cotacoes.add(new Cotacao(m, nome, precos, frete, total));
-            } catch (Throwable t) {
+            } catch (MercadoIndisponivelException | RuntimeException falha) {
+                // mercado desqualificado; Error nao e capturado (RN-04)
                 System.out.println("erro no mercado " + m.nome());
             }
         }
