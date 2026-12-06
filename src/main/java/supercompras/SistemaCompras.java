@@ -100,22 +100,39 @@ public class SistemaCompras {
         consumir(pendentes);
         Cotacao vendeu = compra.cotacao();
         String protocolo = compra.protocolo();
-        ResultadoRodada r = new ResultadoRodada();
-        r.mercadoVencedor = vendeu.nome();
-        r.protocolo = protocolo;
         Fracao fracao = fracionar(pendentes, lote, vendeu);
         Map<String, Map<String, BigDecimal>> valoresPorComprador = fracao.valores();
         Map<String, BigDecimal> subtotais = fracao.subtotais();
         Map<String, BigDecimal> fretes = fracao.fretes();
+        List<Pedido> pedidos = new ArrayList<>();
         // monta um pedido por comprador
         for (String c : pendentes.keySet()) {
-            r.pedidos.add(montarPedido(c, pendentes.get(c), vendeu, protocolo,
+            pedidos.add(montarPedido(c, pendentes.get(c), vendeu, protocolo,
                     valoresPorComprador.get(c), subtotais.get(c), fretes.get(c)));
         }
-        r.pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
-        r.totalLote = vendeu.total();
-        gravar(r.pedidos, vendeu.nome(), protocolo);
-        return r;
+        pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
+        gravar(pedidos, vendeu.nome(), protocolo);
+        // RN-12: o repositorio fica com os originais; quem chamou recebe copias
+        List<Pedido> entregues = new ArrayList<>();
+        for (Pedido p : pedidos) {
+            entregues.add(copiar(p));
+        }
+        return new ResultadoRodada(vendeu.nome(), protocolo, vendeu.total(), entregues);
+    }
+
+    private static Pedido copiar(Pedido o) {
+        Pedido c = new Pedido();
+        c.setId(o.getId());
+        c.setCompradorId(o.getCompradorId());
+        c.setMercado(o.getMercado());
+        c.setProtocolo(o.getProtocolo());
+        c.setItens(o.getItens());
+        c.setValoresPorSku(o.getValoresPorSku());
+        c.setSubtotal(o.getSubtotal());
+        c.setFrete(o.getFrete());
+        c.setTotal(o.getTotal());
+        c.congelar();
+        return c;
     }
 
     /** O que o fracionamento (RN-07) devolve para cada comprador: valores por SKU, subtotal e frete. */
