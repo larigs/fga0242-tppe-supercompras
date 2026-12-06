@@ -1,0 +1,214 @@
+package supercompras;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+/**
+ * Pacote 6: compra com fail-over (RN-08) e encerramento da rodada com falhas de
+ * persistencia (RN-10). Os dubles ficam aqui dentro para que o pacote nao dependa
+ * dos dubles de outros pacotes.
+ */
+public class CompraERodadaTest {
+
+    /** O que o mercado faz quando recebe o pedido de compra. */
+    private interface AoComprar {
+        String comprar() throws MercadoIndisponivelException;
+    }
+
+    private static AoComprar aceita(String protocolo) {
+        return () -> protocolo;
+    }
+
+    private static AoComprar indisponivel() {
+        return () -> {
+            throw new MercadoIndisponivelException("fora do ar");
+        };
+    }
+
+    private static AoComprar quebra() {
+        return () -> {
+            throw new IllegalStateException("bug do mercado");
+        };
+    }
+
+    /**
+     * Mercado configuravel: o mesmo preco unitario para todo SKU do lote, frete fixo
+     * e um comportamento na compra. Registra o que recebeu para o teste conferir.
+     */
+    private static final class MercadoDeTeste implements Mercado {
+        private final String nome;
+        private final BigDecimal preco;
+        private final BigDecimal frete;
+        AoComprar aoComprar;
+        boolean foraDoArNaCotacao;
+        Error erroNaCotacao;
+        boolean alteraPrecosDepoisDeCotar;
+        Runnable duranteACompra;
+        final Map<String, BigDecimal> precosExtras = new HashMap<>();
+
+        int cotacoes;
+        int compras;
+        Map<String, Integer> loteRecebido;
+        Map<String, BigDecimal> precosRecebidos;
+        private Map<String, BigDecimal> precosDevolvidos;
+
+        MercadoDeTeste(String nome, String preco, AoComprar aoComprar) {
+            this.nome = nome;
+            this.preco = new BigDecimal(preco);
+            this.frete = new BigDecimal("0.00");
+            this.aoComprar = aoComprar;
+        }
+
+        @Override
+        public String nome() {
+            return nome;
+        }
+
+        @Override
+        public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens)
+                throws MercadoIndisponivelException {
+            cotacoes++;
+            if (erroNaCotacao != null) {
+                throw erroNaCotacao;
+            }
+            if (foraDoArNaCotacao) {
+                throw new MercadoIndisponivelException("fora do ar na cotacao");
+            }
+            Map<String, BigDecimal> precos = new HashMap<>(precosExtras);
+            for (String sku : itens.keySet()) {
+                precos.put(sku, preco);
+            }
+            precosDevolvidos = precos;
+            return precos;
+        }
+
+        @Override
+        public BigDecimal frete(Map<String, Integer> itens) {
+            if (alteraPrecosDepoisDeCotar) {
+                // mercado hostil: mexe no mapa que ja devolveu na cotacao
+                precosDevolvidos.replaceAll((sku, p) -> new BigDecimal("0.01"));
+            }
+            return frete;
+        }
+
+        @Override
+        public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precosUnitarios)
+                throws MercadoIndisponivelException {
+            compras++;
+            loteRecebido = itens;
+            precosRecebidos = precosUnitarios;
+            if (duranteACompra != null) {
+                duranteACompra.run();
+            }
+            return aoComprar.comprar();
+        }
+    }
+
+    /** Repositorio em memoria que registra a ordem das tentativas e falha sob encomenda. */
+    private static final class RepositorioDeTeste implements PedidoRepositorio {
+        final List<String> tentativas = new ArrayList<>();
+        final List<Pedido> salvos = new ArrayList<>();
+        final Map<String, RuntimeException> falhas = new HashMap<>();
+
+        @Override
+        public void salvar(Pedido pedido) {
+            tentativas.add(pedido.getCompradorId());
+            RuntimeException falha = falhas.get(pedido.getCompradorId());
+            if (falha != null) {
+                throw falha;
+            }
+            salvos.add(pedido);
+        }
+
+        @Override
+        public List<Pedido> buscarPorComprador(String compradorId) {
+            List<Pedido> achados = new ArrayList<>();
+            for (Pedido p : salvos) {
+                if (p.getCompradorId().equals(compradorId)) {
+                    achados.add(p);
+                }
+            }
+            return achados;
+        }
+    }
+
+    /** Captura os registros de log que chegam ao logger raiz (como a suite oculta faz). */
+    private static final class CapturadorDeLog extends Handler {
+        final List<LogRecord> registros = new ArrayList<>();
+
+        @Override
+        public synchronized void publish(LogRecord registro) {
+            registros.add(registro);
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+
+    private final RepositorioDeTeste repo = new RepositorioDeTeste();
+    private final CapturadorDeLog log = new CapturadorDeLog();
+
+    @Before
+    public void anexaCapturadorDeLog() {
+        Logger.getLogger("").addHandler(log);
+    }
+
+    @After
+    public void removeCapturadorDeLog() {
+        Logger.getLogger("").removeHandler(log);
+    }
+
+    private SistemaCompras sistemaCom(Mercado... mercados) {
+        return new SistemaCompras(List.of(mercados), repo);
+    }
+
+    /**
+     * Tres compradores, enviados fora de ordem alfabetica. Lote: LEI-0001 x3 e
+     * PAO-0001 x4 (7 unidades), entao o total do mercado e 7 x preco + frete.
+     */
+    private static void receberListas(SistemaCompras sistema) {
+        sistema.receberLista("caio", Map.of("PAO-0001", 1));
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+        sistema.receberLista("bia", Map.of("LEI-0001", 1, "PAO-0001", 3));
+    }
+
+    // ---------------------------------------------------------------- RN-10: rodada
+
+    @Test
+    public void fecharRodadaSemNenhumaListaLancaIllegalStateException() {
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", aceita("P-1"));
+        SistemaCompras sistema = sistemaCom(barato);
+
+        assertThrows(IllegalStateException.class, sistema::fecharRodada);
+        assertEquals("sem listas nenhum mercado e consultado", 0, barato.cotacoes);
+    }
+
+    @Test
+    public void fecharRodadaLogoDepoisDeUmaRodadaBemSucedidaLancaIllegalStateException() {
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", aceita("P-1"));
+        SistemaCompras sistema = sistemaCom(barato);
+        receberListas(sistema);
+        sistema.fecharRodada();
+
+        assertThrows(IllegalStateException.class, sistema::fecharRodada);
+        assertEquals("as listas foram consumidas: nao ha segunda compra", 1, barato.compras);
+    }
+}
