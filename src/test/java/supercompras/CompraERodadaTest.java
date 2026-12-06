@@ -335,4 +335,27 @@ public class CompraERodadaTest {
         assertEquals("nunca tente o mesmo mercado duas vezes", 1, falho.compras);
         assertEquals(1, falho.cotacoes);
     }
+
+    @Test
+    public void errorLancadoNaCompraPropagaSemTentarOutroMercado() {
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", () -> {
+            throw new InternalError("simula problema da JVM");
+        });
+        MercadoDeTeste medio = new MercadoDeTeste("Medio", "2.00", aceita("P-MEDIO"));
+        SistemaCompras sistema = sistemaCom(barato, medio);
+        receberListas(sistema);
+
+        assertThrows(InternalError.class, sistema::fecharRodada);
+        assertEquals("Error nao e 'mercado ruim': nao ha fail-over", 0, medio.compras);
+    }
+
+    @Test
+    public void errorLancadoNaCotacaoPropaga() {
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", aceita("P-1"));
+        barato.erroNaCotacao = new InternalError("simula problema da JVM");
+        SistemaCompras sistema = sistemaCom(barato);
+        receberListas(sistema);
+
+        assertThrows(InternalError.class, sistema::fecharRodada);
+    }
 }
