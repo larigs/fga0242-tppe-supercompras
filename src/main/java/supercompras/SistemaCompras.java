@@ -51,6 +51,15 @@ public class SistemaCompras {
     }
 
     /**
+     * Sanitizacao para log (RN-11): texto vindo de fora (nome do mercado, protocolo)
+     * pode trazer quebras de linha para forjar registros. Todo caractere de controle
+     * e separador de linha Unicode vira espaco: a mensagem fica em uma linha so.
+     */
+    private static String umaLinha(String textoExterno) {
+        return String.valueOf(textoExterno).replaceAll("[\\p{Cntrl}\\u2028\\u2029]", " ");
+    }
+
+    /**
      * Copia defensiva imediata dos precos (RN-04, RN-08): so os SKUs do lote, num
      * mapa imutavel. O que o mercado fizer depois no proprio mapa nao tem efeito, e
      * a compra recebe exatamente esta copia.
@@ -107,15 +116,17 @@ public class SistemaCompras {
             if (!jaCotados.add(m)) {
                 continue; // RN-08: o mesmo mercado nunca e tentado duas vezes
             }
+            String nome = null;
             try {
-                String nome = m.nome();
+                nome = m.nome();
                 Map<String, BigDecimal> precos = copiarPrecos(lote, m.cotarPrecosUnitarios(lote));
                 BigDecimal frete = m.frete(lote);
                 BigDecimal total = TotalMercado.calcular(lote, precos, frete);
                 cotacoes.add(new Cotacao(m, nome, precos, frete, total));
             } catch (MercadoIndisponivelException | RuntimeException falha) {
                 // mercado desqualificado; Error nao e capturado (RN-04)
-                System.out.println("erro no mercado " + m.nome());
+                LOG.warning("Mercado desqualificado na cotacao: " + umaLinha(nome)
+                        + " (" + falha.getClass().getSimpleName() + ")");
             }
         }
         if (cotacoes.isEmpty()) {
@@ -130,12 +141,15 @@ public class SistemaCompras {
                 protocolo = cotacao.mercado().comprar(lote, cotacao.precos());
             } catch (MercadoIndisponivelException | RuntimeException falha) {
                 // Error nao e capturado: problema da JVM nao e "mercado ruim" e deve propagar
+                LOG.warning("Compra recusada pelo mercado " + umaLinha(cotacao.nome())
+                        + " (" + falha.getClass().getSimpleName() + ")");
                 continue;
             }
             if (protocolo != null && !protocolo.isBlank()) {
                 vendeu = cotacao;
                 break;
             }
+            LOG.warning("Compra recusada pelo mercado " + umaLinha(cotacao.nome()) + " (protocolo vazio)");
         }
         if (vendeu == null) {
             // as listas nao foram tocadas: continuam pendentes para uma nova tentativa
@@ -201,6 +215,8 @@ public class SistemaCompras {
             }
         }
         if (falhou != null) {
+            // a excecao leva o texto literal (para reconciliar); o log, so uma linha
+            LOG.severe(umaLinha(falhou.getMessage()));
             throw falhou;
         }
     }
