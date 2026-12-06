@@ -160,11 +160,36 @@ public class SistemaCompras {
             p.setFrete(fretes.get(c));
             p.setTotal(subtotais.get(c).add(fretes.get(c)));
             r.pedidos.add(p);
-            repo.salvar(p);
         }
         r.pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
         r.totalLote = melhorTotal;
+        gravar(r.pedidos, vendeu.nome(), protocolo);
         listas.clear();
         return r;
+    }
+
+    /**
+     * RN-10: entrega os pedidos ao repositorio um a um, na ordem recebida (crescente
+     * de comprador). A falha de um nao impede os demais; ao final, se houve falha,
+     * lanca PersistenciaException com protocolo e mercado da compra ja confirmada,
+     * para reconciliar. Causa = primeira falha; as demais ficam suprimidas.
+     */
+    private void gravar(List<Pedido> pedidos, String mercado, String protocolo) {
+        PersistenciaException falhou = null;
+        for (Pedido pedido : pedidos) {
+            try {
+                repo.salvar(pedido);
+            } catch (RuntimeException falha) { // Error propaga
+                if (falhou == null) {
+                    falhou = new PersistenciaException("compra confirmada com protocolo " + protocolo
+                            + " no mercado " + mercado + ", mas houve falha ao salvar pedidos", falha);
+                } else {
+                    falhou.addSuppressed(falha);
+                }
+            }
+        }
+        if (falhou != null) {
+            throw falhou;
+        }
     }
 }
