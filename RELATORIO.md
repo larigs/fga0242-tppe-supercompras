@@ -22,12 +22,12 @@
 | Lista pendente | Segunda lista rejeitada não altera a primeira | 63b58d8 | Larissa |
 | Rodada | Reenvio após rodada concluída (fecharRodada já limpava as listas) | 0c5967c | Larissa |
 | Rodada | *Caso feliz* completo, dois compradores viram dois pedidos | 2dbf705 | Larissa |
-| Entrada hostil | Mapa que "mente" em `entrySet`, `get` e `size` (parte de 6254265); `Error` propaga (parte de a46277e) | 6254265, a46277e | Larissa e Thiago Tonin |
+| Entrada hostil | Mapa que "mente" em `entrySet`, `get` e `size`; `Error` propaga | 6254265, a46277e | Larissa e Thiago Tonin |
 | Repositório JDBC | Ida e volta, filtro por comprador, esquema idempotente, conexão nunca fechada | b556214 | Victor |
 | Compra (RN-08) | Primeira compra aceita encerra e nunca compra de dois mercados | d0aaa55 | João Victor |
 | Compra (RN-08) | `Error` na compra propaga | de72a9c | João Victor |
 
-### Prova de que os testes conseguem falhar:
+### Prova de que os testes conseguem falhar
 
 Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACOES.md) (*commit* [dc9e57e](https://github.com/larigs/fga0242-tppe-supercompras/commit/dc9e57e83aca4a17c37bfc7f1bca8b647c269175)), cada teste que já nascia verde – com sucesso – foi submetido a uma quebra proposital da regra, e o teste alvo ficou vermelho – falho –. A mutação nunca foi *commitada*. Dá para repetir na defesa em cerca de 10 s.
 
@@ -55,8 +55,6 @@ Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACO
 | 13 | `null` como sinal de erro | `SistemaCompras` | **Correção** (muda comportamento): `SemCotacaoValidaException` e `CompraNaoRealizadaException` no lugar de `NullPointerException` (RN-08) | `LoteECotacaoTest`, `CompraERodadaTest` | 0ec8f41 |
 | 14 | `catch (Throwable)` em `fecharRodada()` | `SistemaCompras` | **Correção** (muda comportamento): capturar só `MercadoIndisponivelException` e `RuntimeException`; `Error` propaga (RN-04, RN-08) | ? | b819940 |
 | 15 | Responsabilidades misturadas | `SistemaCompras` | Refatoração: *Extract Method* | ? | ? |
-
-<!-- TODO? ### Onde não foi aplicada refatoração -->
 
 ### Limitações
 * A prova por mutação cobre só os testes do pacote 2. Os de [`b556214`](https://github.com/larigs/fga0242-tppe-supercompras/commit/b556214bb96dae477b4912c0178ebbfb9113f691) (JDBC) e de [`d0aaa55`](https://github.com/larigs/fga0242-tppe-supercompras/commit/d0aaa55067f47cb26059b2f36bbf47c58b6bf6a7)/[`de72a9c`](https://github.com/larigs/fga0242-tppe-supercompras/commit/de72a9c2a6f00375a4a43e38674f48c90f4ab7c7) (compra) não passaram por ela.
