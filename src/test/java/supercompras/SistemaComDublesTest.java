@@ -24,7 +24,7 @@ public class SistemaComDublesTest {
 
     @Test
     public void mercadoForaDoArNaoImpedeQueOutroVenda() {
-        MercadoHostil fora = new MercadoHostil("Fora do ar");
+        MercadoForaDoAr fora = new MercadoForaDoAr("Fora do ar");
         MercadoFalso bom = new MercadoFalso("Mercado Bom", "2.00", "1.00");
 
         ResultadoRodada r = sistemaCom(fora, bom).fecharRodada();
@@ -35,8 +35,8 @@ public class SistemaComDublesTest {
 
     @Test
     public void todosForaDoArNaoCompramNada() {
-        MercadoHostil a = new MercadoHostil("A");
-        MercadoHostil b = new MercadoHostil("B");
+        MercadoForaDoAr a = new MercadoForaDoAr("A");
+        MercadoForaDoAr b = new MercadoForaDoAr("B");
 
         try {
             sistemaCom(a, b).fecharRodada();

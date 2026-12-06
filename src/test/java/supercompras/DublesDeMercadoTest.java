@@ -50,7 +50,7 @@ public class DublesDeMercadoTest {
 
     @Test
     public void mercadoHostilLancaIndisponivelEmTodaOperacaoEContaAsChamadas() {
-        MercadoHostil mercado = new MercadoHostil("Fora do ar");
+        MercadoForaDoAr mercado = new MercadoForaDoAr("Fora do ar");
 
         try {
             mercado.cotarPrecosUnitarios(itens());
@@ -97,7 +97,10 @@ public class DublesDeMercadoTest {
             lento.frete(itens());
             fail("deveria falhar ao ser interrompido");
         } catch (MercadoIndisponivelException esperado) {
-            assertTrue(Thread.interrupted());
+            assertTrue(Thread.currentThread().isInterrupted());
+        } finally {
+            // limpa a interrupção, mesmo se o teste falhar, para não contaminar os outros
+            Thread.interrupted();
         }
     }
 

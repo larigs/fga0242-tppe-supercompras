@@ -7,12 +7,12 @@ import java.util.Map;
  * Dublê de mercado fora do ar (pacote 1): toda operação lança
  * {@link MercadoIndisponivelException}. Conta as chamadas recebidas.
  */
-final class MercadoHostil implements Mercado {
+final class MercadoForaDoAr implements Mercado {
 
     private final String nome;
     private int chamadas;
 
-    MercadoHostil(String nome) {
+    MercadoForaDoAr(String nome) {
         this.nome = nome;
     }
 
