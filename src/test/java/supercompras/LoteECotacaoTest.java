@@ -312,4 +312,19 @@ public class LoteECotacaoTest {
         String texto = avisos.get(0).getMessage();
         assertTrue("registro em uma linha so: " + texto, !texto.contains("\n") && !texto.contains("\r"));
     }
+
+    @Test
+    public void separadoresDeLinhaUnicodeNoNomeNaoQuebramOLog() {
+        // NEL (U+0085), separador de linha e de paragrafo tambem forjam registro
+        for (String separador : List.of("\u0085", "\u2028", "\u2029", "\u000B", "\u000C")) {
+            log.registros.clear();
+            rodadaCom(new MercadoDeTeste("Gratis" + separador + "INFO: forjado", "0.00", "0.00"), valido());
+
+            String texto = log.registros.get(0).getMessage();
+            for (char c : texto.toCharArray()) {
+                assertTrue("caractere de quebra no log: U+" + Integer.toHexString(c),
+                        c != '\u0085' && c != '\u2028' && c != '\u2029' && c != '\u000B' && c != '\u000C');
+            }
+        }
+    }
 }
