@@ -1,7 +1,10 @@
 package supercompras;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -388,5 +391,38 @@ public class CompraERodadaTest {
         assertEquals("vale o preco do instante da cotacao", new BigDecimal("1.00"),
                 hostil.precosRecebidos.get("LEI-0001"));
         assertEquals(new BigDecimal("7.00"), rodada.getTotalLote());
+    }
+
+    // ---------------------------------------------------------------- RN-10: persistencia
+
+    @Test
+    public void pedidosSaoSalvosUmAUmEmOrdemCrescenteDeComprador() {
+        SistemaCompras sistema = sistemaCom(new MercadoDeTeste("Barato", "1.00", aceita("P-1")));
+        receberListas(sistema); // chegam caio, ana, bia
+
+        sistema.fecharRodada();
+
+        assertEquals(List.of("ana", "bia", "caio"), repo.tentativas);
+    }
+
+    @Test
+    public void falhaAoSalvarUmPedidoNaoImpedeOsDemaisEViraPersistenciaExceptionComContexto() {
+        RuntimeException primeira = new PersistenciaException("banco caiu", new java.sql.SQLException("simulada"));
+        RuntimeException segunda = new IllegalStateException("outra falha");
+        repo.falhas.put("ana", primeira);
+        repo.falhas.put("caio", segunda);
+        String nomeHostil = "Mercado \"Barato\"; DROP TABLE pedido;--";
+        SistemaCompras sistema = sistemaCom(new MercadoDeTeste(nomeHostil, "1.00", aceita("PROTO-77")));
+        receberListas(sistema);
+
+        PersistenciaException e = assertThrows(PersistenciaException.class, sistema::fecharRodada);
+
+        assertEquals("todos sao tentados, em ordem", List.of("ana", "bia", "caio"), repo.tentativas);
+        assertEquals(1, repo.salvos.size());
+        assertEquals("bia", repo.salvos.get(0).getCompradorId());
+        assertTrue("mensagem traz o protocolo", e.getMessage().contains("PROTO-77"));
+        assertTrue("mensagem traz o nome do mercado, literal", e.getMessage().contains(nomeHostil));
+        assertSame("causa e a primeira falha original", primeira, e.getCause());
+        assertArrayEquals("as demais ficam suprimidas", new Throwable[] {segunda}, e.getSuppressed());
     }
 }
