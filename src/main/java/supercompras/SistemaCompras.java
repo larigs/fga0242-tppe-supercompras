@@ -100,27 +100,40 @@ public class SistemaCompras {
         consumir(pendentes);
         Cotacao vendeu = compra.cotacao();
         String protocolo = compra.protocolo();
-        Map<String, BigDecimal> melhorPrecos = vendeu.precos();
-        BigDecimal melhorFrete = vendeu.frete();
-        BigDecimal melhorTotal = vendeu.total();
         ResultadoRodada r = new ResultadoRodada();
         r.mercadoVencedor = vendeu.nome();
         r.protocolo = protocolo;
-        // RN-07: fraciona o lote entre os compradores pelo maior resto. O frete e o
-        // mesmo da cotacao que entrou no total do lote: pedir de novo ao mercado
-        // poderia trazer outro valor e quebrar a soma exata.
-        Map<String, Map<String, BigDecimal>> valoresPorComprador = Fracionamento.valoresPorSku(pendentes, lote, melhorPrecos);
-        Map<String, BigDecimal> subtotais = Fracionamento.subtotais(valoresPorComprador);
-        Map<String, BigDecimal> fretes = Fracionamento.fretes(melhorFrete, subtotais);
+        Fracao fracao = fracionar(pendentes, lote, vendeu);
+        Map<String, Map<String, BigDecimal>> valoresPorComprador = fracao.valores();
+        Map<String, BigDecimal> subtotais = fracao.subtotais();
+        Map<String, BigDecimal> fretes = fracao.fretes();
         // monta um pedido por comprador
         for (String c : pendentes.keySet()) {
             r.pedidos.add(montarPedido(c, pendentes.get(c), vendeu, protocolo,
                     valoresPorComprador.get(c), subtotais.get(c), fretes.get(c)));
         }
         r.pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
-        r.totalLote = melhorTotal;
+        r.totalLote = vendeu.total();
         gravar(r.pedidos, vendeu.nome(), protocolo);
         return r;
+    }
+
+    /** O que o fracionamento (RN-07) devolve para cada comprador: valores por SKU, subtotal e frete. */
+    private record Fracao(Map<String, Map<String, BigDecimal>> valores, Map<String, BigDecimal> subtotais,
+            Map<String, BigDecimal> fretes) {
+    }
+
+    /**
+     * RN-07: fraciona o lote entre os compradores pelo maior resto. O frete e o mesmo da
+     * cotacao que entrou no total do lote: pedir de novo ao mercado poderia trazer outro
+     * valor e quebrar a soma exata.
+     */
+    private static Fracao fracionar(Map<String, Map<String, Integer>> pendentes, Map<String, Integer> lote,
+            Cotacao vendeu) {
+        Map<String, Map<String, BigDecimal>> valores = Fracionamento.valoresPorSku(pendentes, lote, vendeu.precos());
+        Map<String, BigDecimal> subtotais = Fracionamento.subtotais(valores);
+        Map<String, BigDecimal> fretes = Fracionamento.fretes(vendeu.frete(), subtotais);
+        return new Fracao(valores, subtotais, fretes);
     }
 
     /** Monta o pedido de um comprador a partir do que o fracionamento (RN-07) devolveu para ele. */
