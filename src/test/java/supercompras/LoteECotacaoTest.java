@@ -184,6 +184,92 @@ public class LoteECotacaoTest {
         assertEquals("preco pode ter qualquer numero de casas", "TresCasas", tresCasas.getMercadoVencedor());
     }
 
+    // ---------------------------------------------------------------- RN-04: falhas do mercado
+
+    /** Mercado que devolve null no lugar do mapa de precos. */
+    private static final class MercadoComMapaNulo implements Mercado {
+        int compras;
+
+        @Override
+        public String nome() {
+            return "MapaNulo";
+        }
+
+        @Override
+        public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+            return null;
+        }
+
+        @Override
+        public BigDecimal frete(Map<String, Integer> itens) {
+            return BigDecimal.ZERO;
+        }
+
+        @Override
+        public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precosUnitarios) {
+            compras++;
+            return "P-nulo";
+        }
+    }
+
+    /** Mercado cujo nome() lanca excecao. */
+    private static final class MercadoComNomeQueFalha implements Mercado {
+        int compras;
+
+        @Override
+        public String nome() {
+            throw new IllegalStateException("nome indisponivel");
+        }
+
+        @Override
+        public Map<String, BigDecimal> cotarPrecosUnitarios(Map<String, Integer> itens) {
+            Map<String, BigDecimal> precos = new HashMap<>();
+            for (String sku : itens.keySet()) {
+                precos.put(sku, new BigDecimal("0.50"));
+            }
+            return precos;
+        }
+
+        @Override
+        public BigDecimal frete(Map<String, Integer> itens) {
+            return BigDecimal.ZERO;
+        }
+
+        @Override
+        public String comprar(Map<String, Integer> itens, Map<String, BigDecimal> precosUnitarios) {
+            compras++;
+            return "P-nome";
+        }
+    }
+
+    @Test
+    public void mapaDePrecosNuloDesqualificaOMercado() {
+        MercadoComMapaNulo suspeito = new MercadoComMapaNulo();
+        MercadoDeTeste valido = valido();
+        SistemaCompras sistema = new SistemaCompras(List.of(suspeito, valido), new RepositorioDeTeste());
+        sistema.receberLista("ana", Map.of("ARR-0001", 1));
+
+        ResultadoRodada rodada = sistema.fecharRodada();
+
+        assertEquals("Valido", rodada.getMercadoVencedor());
+        assertEquals("mercado desqualificado nao recebe pedido de compra", 0, suspeito.compras);
+        assertEquals(1, valido.compras);
+    }
+
+    @Test
+    public void nomeQueLancaExcecaoDesqualificaOMercado() {
+        MercadoComNomeQueFalha suspeito = new MercadoComNomeQueFalha();
+        MercadoDeTeste valido = valido();
+        SistemaCompras sistema = new SistemaCompras(List.of(suspeito, valido), new RepositorioDeTeste());
+        sistema.receberLista("ana", Map.of("ARR-0001", 1));
+
+        ResultadoRodada rodada = sistema.fecharRodada();
+
+        assertEquals("Valido", rodada.getMercadoVencedor());
+        assertEquals("mercado desqualificado nao recebe pedido de compra", 0, suspeito.compras);
+        assertEquals(1, valido.compras);
+    }
+
     // ---------------------------------------------------------------- RN-04: frete
 
     @Test
