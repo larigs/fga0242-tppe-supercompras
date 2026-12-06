@@ -18,18 +18,18 @@
 | Área | O que registra do legado | *Commit* | Autoria |
 |------|--------------------------|----------|---------|
 | Entrada (RN-01) | Comprador de 3 caracteres aceito; fronteiras de 3 e 30 e símbolos permitidos | 95308c7, 09c6c3c | Larissa |
-| Entrada (RN-02) | Fronteiras válidas de 1 e 20 itens, de quantidade 1 e 999 e SKU válido (parte de 2c1e259, c6114f2, 71b1b1b) | 95308c7, 09c6c3c | Larissa |
+| Entrada (RN-02) | Fronteiras válidas de 1 e 20 itens e de quantidade 1 e 999; SKU válido | 2c1e259, c6114f2, 71b1b1b | Larissa |
 | Lista pendente | Segunda lista rejeitada não altera a primeira | 63b58d8 | Larissa |
 | Rodada | Reenvio após rodada concluída (fecharRodada já limpava as listas) | 0c5967c | Larissa |
 | Rodada | "Caso feliz" completo, dois compradores viram dois pedidos | 2dbf705 | Larissa |
-| Entrada hostil | Mapa que "mente" em `entrySet`, `get` e `size` (parte de 6254265); `Error` propaga (parte de a46277e) | 2dbf705 | Larissa e Thiago Tonin |
+| Entrada hostil | Mapa que "mente" em `entrySet`, `get` e `size` (parte de 6254265); `Error` propaga (parte de a46277e) | 6254265, a46277e | Larissa e Thiago Tonin |
 | Repositório JDBC | Ida e volta, filtro por comprador, esquema idempotente, conexão nunca fechada | b556214 | Victor |
 | Compra (RN-08) | Primeira compra aceita encerra e nunca compra de dois mercados | d0aaa55 | João Victor |
-| Compra (RN-08) | `Error` na compra propaga (parte de de72a9c) | de72a9c | João Victor |
+| Compra (RN-08) | `Error` na compra propaga | de72a9c | João Victor |
 
-### Prova de que os testes conseguem falhar: [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACOES.md) (*commit* [dc9e57e](https://github.com/larigs/fga0242-tppe-supercompras/commit/dc9e57e83aca4a17c37bfc7f1bca8b647c269175))
+### Prova de que os testes conseguem falhar:
 
-Cada teste que já nascia verde – com sucesso – foi submetido a uma quebra proposital da regra, e o teste alvo ficou vermelho – falho –. A mutação nunca foi *commitada*. Dá para repetir na defesa em cerca de 10 s.
+Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACOES.md) (*commit* [dc9e57e](https://github.com/larigs/fga0242-tppe-supercompras/commit/dc9e57e83aca4a17c37bfc7f1bca8b647c269175)), cada teste que já nascia verde – com sucesso – foi submetido a uma quebra proposital da regra, e o teste alvo ficou vermelho – falho –. A mutação nunca foi *commitada*. Dá para repetir na defesa em cerca de 10 s.
 
 ### Dublês
 
@@ -41,11 +41,17 @@ Cada teste que já nascia verde – com sucesso – foi submetido a uma quebra p
 | # | *Smell* | Onde estava | Refatoração / Correção | Teste que protegeu | Commit |
 |---|---|---|---|---|---|
 | 1 | Exposição de estruturas internas | `ResultadoRodada`, pedidos lidos do repositório | Refatoração: *Encapsulate Collection* | `ResultadoImutavelTest`, `listaDevolvidaPelaBusca...` | d3bd411, 00064d1 |
-| 2 | Campos públicos | `ResultadoRodada` | Refatoração: *Encapsulate Field* | Pendente (Pacote 8) | Pendente (Pacote 8) |
+| 2 | Campos públicos | `ResultadoRodada`, `SistemaCompras` | Refatoração: *Encapsulate Field* | Pendente (Pacote 8, parte de `ResultadoRodada`), **[Inserir]** (parte de `SistemaCompras`/93426fb) | Pendente (Pacote 8), 93426fb |
 | 3 | Exceções engolidas | `PedidoRepositorioJdbc` | **Correção** (muda comportamento, RN-12): `PersistenciaException` com causa | `buscarComBancoForaDoAr...`, `construtorComBancoForaDoAr...`, `salvarDuasVezes...` | adb9669 (Vermelho) → fc65fe7 (Verde) |
 | 4 | Método longo | `salvar`, `buscarPorComprador` | Refatoração: *Extract Method* | `PedidoRepositorioJdbcTest` (transação, ida e volta) | bb3b207 |
-| 5 | Constantes mágicas (*strings* literais anônimas de SQL no meio do código) | `PedidoRepositorioJdbc` | Refatoração: *Replace Magic Literal with Symbolic Constant* | Testes da RN-11 | bb3b207 |
+| 5 | Constantes mágicas (*strings* literais anônimas de SQL no meio do código, parte de `PedidoRepositorioJdbc`/bb3b207; número `999999999`, parte de `SistemaCompras`/c94121c e 5b71a9b) | `PedidoRepositorioJdbc`, `SistemaCompras` | Refatoração: *Replace Magic Literal with Symbolic Constant* | Testes da RN-11 (parte de `PedidoRepositorioJdbc`/bb3b207), **[Inserir]** (parte de `SistemaCompras`/c94121c e 5b71a9b) | bb3b207, c94121c, 5b71a9b |
 | 6 | Consulta N+1 | `buscarPorComprador` | Refatoração: *Substitute Algorithm* (`LEFT JOIN`) | `buscarFechaTodo...`, `buscaSoDevolvePedidosDoProprioComprador` | 2eb7e29 |
+| 7 | `static contador` | `SistemaCompras` | ? | ? | 142526d |
+| 8 | Dinheiro em `double` | `SistemaCompras` | ? | ? | c94121c, eb7e24c |
+| 9 | Impressão no *log* (`println`) | `SistemaCompras` | ? | ? | f563f5a |
+| 10 | Comentário mentiroso | `SistemaCompras` | ? | ? | 9a717f1 |
+| 11 | `null` como sinal | `SistemaCompras` | **Correção** (muda comportamento): ? | 0ec8f41 |
+| 12 | catch (`Throwable`) | `SistemaCompras` | **Correção** (muda comportamento): ? | b819940 |
 
 <!-- TODO? ### Onde não foi aplicada refatoração -->
 
