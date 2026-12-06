@@ -72,16 +72,19 @@ public class SistemaCompras {
     // fecha a rodada: cota, compra e divide
     public ResultadoRodada fecharRodada() {
         // pre-condicao sobre o ESTADO do objeto (nao sobre argumento): sem listas nao ha rodada
+        Map<String, Map<String, Integer>> pendentes;
         synchronized (listas) {
             if (listas.isEmpty()) {
                 throw new IllegalStateException("nao ha listas pendentes para fechar a rodada");
             }
+            // a rodada trabalha sobre esta copia, em ordem crescente de comprador
+            pendentes = new TreeMap<>(listas);
         }
         contador++;
         // junta todas as listas
         Map<String, Integer> lote = new TreeMap<>();
-        for (String c : listas.keySet()) {
-            Map<String, Integer> l = listas.get(c);
+        for (String c : pendentes.keySet()) {
+            Map<String, Integer> l = pendentes.get(c);
             for (String sku : l.keySet()) {
                 if (lote.containsKey(sku)) {
                     lote.put(sku, lote.get(sku) + l.get(sku));
@@ -134,6 +137,11 @@ public class SistemaCompras {
             // as listas nao foram tocadas: continuam pendentes para uma nova tentativa
             throw new CompraNaoRealizadaException("nenhum mercado com cotacao valida aceitou a compra");
         }
+        // RN-10: compra confirmada encerra a rodada. Consome as listas ja, antes de gravar:
+        // se o banco falhar, uma nova chamada nao pode comprar o mesmo lote de novo
+        synchronized (listas) {
+            listas.clear();
+        }
         Map<String, BigDecimal> melhorPrecos = vendeu.precos();
         BigDecimal melhorFrete = vendeu.frete();
         BigDecimal melhorTotal = vendeu.total();
@@ -143,12 +151,12 @@ public class SistemaCompras {
         // RN-07: fraciona o lote entre os compradores pelo maior resto. O frete e o
         // mesmo da cotacao que entrou no total do lote: pedir de novo ao mercado
         // poderia trazer outro valor e quebrar a soma exata.
-        Map<String, Map<String, BigDecimal>> valoresPorComprador = Fracionamento.valoresPorSku(listas, lote, melhorPrecos);
+        Map<String, Map<String, BigDecimal>> valoresPorComprador = Fracionamento.valoresPorSku(pendentes, lote, melhorPrecos);
         Map<String, BigDecimal> subtotais = Fracionamento.subtotais(valoresPorComprador);
         Map<String, BigDecimal> fretes = Fracionamento.fretes(melhorFrete, subtotais);
         // monta um pedido por comprador
-        for (String c : listas.keySet()) {
-            Map<String, Integer> l = listas.get(c);
+        for (String c : pendentes.keySet()) {
+            Map<String, Integer> l = pendentes.get(c);
             Pedido p = new Pedido();
             p.setId(protocolo + "-" + c);
             p.setCompradorId(c);
@@ -164,7 +172,6 @@ public class SistemaCompras {
         r.pedidos.sort(Comparator.comparing(Pedido::getCompradorId));
         r.totalLote = melhorTotal;
         gravar(r.pedidos, vendeu.nome(), protocolo);
-        listas.clear();
         return r;
     }
 
