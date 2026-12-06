@@ -160,3 +160,173 @@ Antes: `fecharRodada` calculava o valor de cada comprador com o preço vezes a q
 
 ### Decisões e limitações
 Para o frete repartido ser o mesmo que entrou no `totalLote`, o laço de cotação passou a guardar o frete do vencedor (`melhorFrete`); isso resolve a limitação registrada no pacote 4 e encosta no código do pacote 3, que deve manter esse valor quando guardar a cotação validada. Com preço mínimo de 0,01 (RN-04), todo comprador tem subtotal de pelo menos 1 centavo, então a pré-condição "nenhum peso positivo" não dispara no fluxo normal; enquanto a RN-04 não estiver pronta, um mercado com todos os preços zerados faz `fecharRodada` lançar `IllegalArgumentException`. Os mapas de `getValoresPorSku()` ainda são `HashMap` mutáveis: a imutabilidade dos objetos devolvidos é a RN-12 (pacote 7).
+
+## Pacote 6 (Compra e rodada: RN-08 e RN-10)
+
+### Arquitetura da compra e da rodada
+Antes: `fecharRodada` guardava só a melhor cotação e comprava só dela; se a compra falhava, um `catch (Exception) { e.printStackTrace(); }` seguia com `protocolo == null` e gerava pedidos `"null-ana"`; sem cotação válida, `NullPointerException`; sem listas, quebrava no fracionamento; gravava cada pedido dentro do laço (a primeira falha abortava as demais) e só limpava as listas no fim, então uma falha de banco deixava o lote pendente e a chamada seguinte **comprava de novo**. Depois: `fecharRodada` é uma sequência de passos com nome: `listasPendentes` (cópia sob a trava de `receberLista`, `IllegalStateException` se vazia), `agruparLote` (imutável), `cotar` (um `record Cotacao` por mercado, nome lido uma vez, preços copiados só dos SKUs do lote, ordenadas por `Cotacao.MAIS_BARATA_PRIMEIRO`), `comprar` (fail-over até a primeira compra aceita, devolve o `record Compra`), `consumir` (remove só as listas desta rodada) e `gravar` (todos os pedidos, falhas agregadas numa `PersistenciaException`).
+
+### Smells e refatorações
+| # | Smell | Refatoração | Teste que protegeu | Commit |
+|---|---|---|---|---|
+| 1 | Método longo, responsabilidades misturadas (`fecharRodada`) | Extract Method (`listasPendentes`, `agruparLote`, `cotar`, `comprar`, `consumir`, `gravar`), Substitute Algorithm (`Map.merge` no lote) | `CompraERodadaTest` inteiro e os testes dos pacotes 2, 4 e 5 | 943a340 |
+| 2 | Exceção engolida (`printStackTrace`, `catch (Throwable)`) e `null` como sinal (`vencedor`, `protocolo`) | Replace Error Code with Exception (`SemCotacaoValidaException`, `CompraNaoRealizadaException`), captura só do que se sabe tratar, `record Compra` | `semNenhumaCotacaoValida...`, `nenhumaCompraAceita...`, `errorLancadoNaCotacaoPropaga` | 0ec8f41, b819940, 943a340 |
+| 3 | Estado estático (`static int contador`, nunca lido) | Remove Dead Code | suíte inteira | 142526d |
+| 4 | Campos públicos (`mercados`, `repo`, `listas`) | Encapsulate Field (`private final`) | suíte inteira | 93426fb |
+| 5 | Código morto (`TotalMercado.ehMelhor` depois do `Comparator`) | Remove Dead Code | testes de desempate do `DinheiroTest` | de0911e |
+| 6 | Saída no console (`System.out.println` com o nome do mercado) | Replace Print with Logger | `falhaDeMercadoVaiParaOLogEmUmaLinhaENadaVaiParaOConsole` | 6429f12 |
+| 7 | Comentário que mente ("funciona na maioria dos casos") | Rewrite Comment | — | 9a717f1 |
+
+### TDD
+| Regra | Teste(s) | Vermelho (`test:`) | Verde (`feat:`/`fix:`) | Refatoração |
+|---|---|---|---|---|
+| RN-10 (sem listas) | `fecharRodadaSemNenhumaListaLancaIllegalStateException`, `fecharRodadaLogoDepoisDeUmaRodadaBemSucedidaLancaIllegalStateException`, `EntradaTest.rodadaSoComCompradorRejeitadoContinuaSemListas` (sem `@Ignore`) | 4a01567 | 3be8bf8 | 943a340 |
+| RN-08 (fail-over) | `maisBaratoIndisponivelCompraNoSeguinteENuncaChamaOTerceiro`, `runtimeExceptionProtocoloNuloOuEmBrancoTambemSaoFalhaDeCompra`, `primeiraCompraAceitaEncerraENuncaCompraDeDoisMercados` | d0aaa55 | a3fbefe | de0911e, 943a340 |
+| RN-08 (exceções, listas pendentes) | `semNenhumaCotacaoValida...`, `semNenhumMercadoLancaSemCotacaoValida`, `nenhumaCompraAceitaLancaCompraNaoRealizada...` | 4b5d7c8 | 0ec8f41 | 943a340 |
+| RN-08 (mesmo mercado) | `mesmoMercadoInformadoDuasVezesECotadoETentadoUmaVezSo` | f738158 | 8e05954 | 943a340 |
+| RN-08 (`Error` propaga) | `errorLancadoNaCompraPropagaSemTentarOutroMercado`, `errorLancadoNaCotacaoPropaga` | de72a9c | b819940 | (não precisou) |
+| RN-08 (lote e preços imutáveis) | `compraRecebeLoteEPrecosImutaveisSoComOsSkusDoLote`, `precoAlteradoPeloMercadoDepoisDaCotacaoNaoTemEfeito` | c879be9 | 70444cb | 943a340 |
+| RN-10 (persistência) | `pedidosSaoSalvosUmAUmEmOrdemCrescenteDeComprador`, `falhaAoSalvarUmPedidoNaoImpedeOsDemaisEViraPersistenciaExceptionComContexto` | 7c14d31 | fb65ea7 | (não precisou) |
+| RN-10 (listas consumidas) | `falhaDePersistenciaEncerraARodadaSemPermitirSegundaCompra` | 619e480 | cca39b5 | 943a340 |
+| Ciclo da rodada | `listaRecebidaDuranteACompraFicaParaAProximaRodada` | 6e327f9 | 80ed3f1 | 943a340 |
+| RN-11 (log) | `falhaDeMercadoVaiParaOLogEmUmaLinhaENadaVaiParaOConsole`, `falhaDePersistenciaVaiParaOLogEmUmaLinhaMasAExcecaoGuardaONomeLiteral` | d1d70c0 | 6429f12 | (não precisou) |
+| Construtor | `alterarAListaDeMercadosDepoisDeCriarOSistemaNaoMudaAsCotacoes`, `sistemaSemListaDeMercadosOuSemRepositorioFalhaNaCriacao` | 1bdcf7e | a86b9c2 | 93426fb |
+
+`primeiraCompraAceitaEncerraENuncaCompraDeDoisMercados` e `errorLancadoNaCompraPropagaSemTentarOutroMercado` já passavam ao nascer (caracterização). Prova de que conseguem falhar (mutação não commitada): trocar o `catch (MercadoIndisponivelException | RuntimeException)` de `comprar` por `catch (Throwable)` derruba o teste do `Error`; trocar o `return new Compra(...)` por "compra de todos e devolve a última" derruba o de dois mercados (e mais dois).
+
+### Defesas
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Pré-condição de estado (`IllegalStateException`) | `listasPendentes` | fechar sem listas, fechar duas vezes | os dois testes de RN-10 sem listas | um `if` sob a trava |
+| Pré-condição com falha cedo + cópia defensiva | construtor (`List.copyOf`, `Objects.requireNonNull`) | trocar mercados depois de criar, nulos | `alterarAListaDeMercados...`, `sistemaSemListaDeMercados...` | cópia de uma lista pequena |
+| Cópia defensiva imediata e imutável | `copiarPrecos`, `agruparLote` | mercado que muda o próprio mapa depois de cotar; mercado que tenta alterar o lote ou os preços na compra | `precoAlteradoPeloMercado...`, `compraRecebeLoteEPrecosImutaveis...` | um `TreeMap` por mercado |
+| Capturar só o que se sabe tratar (`Error` propaga) | `cotar`, `comprar`, `gravar` | `InternalError` vindo do mercado | `errorLancadoNaCompra...`, `errorLancadoNaCotacao...` | nenhum |
+| Exceção com contexto (causa e suprimidas) | `gravar` | banco que falha para dois compradores | `falhaAoSalvarUmPedido...` | nenhum |
+| Identidade em vez de `equals` | `cotar` (`IdentityHashMap`) | mesma instância duas vezes; `equals`/`hashCode` do mercado não são confiáveis | `mesmoMercadoInformadoDuasVezes...` | nenhum |
+| Log seguro (uma linha, sem console) | `umaLinha` em `cotar`, `comprar`, `gravar` | nome de mercado com `\n` e `\r\n` forjando registros | os dois testes de log | um `replaceAll` por registro |
+| Exclusão mútua | `fecharRodada` `synchronized`; `listas` com trava própria | lista enviada durante a compra; duas rodadas ao mesmo tempo | `listaRecebidaDuranteACompraFicaParaAProximaRodada` | `fecharRodada` serializado (a rodada é rara) |
+
+### Onde não aplicamos defesa
+`comprar` não revalida a cotação nem as listas: elas já passaram por `cotar` e pela barricada da entrada. O nome do mercado vai **literal** na mensagem da `PersistenciaException` (é ela que permite reconciliar a compra); só o log é saneado. Não há timeout para mercado lento: a RN não pede e exigiria threads; o tempo é limitado pela suíte. Não capturamos exceção checada lançada às escondidas por um mercado (sneaky throw): a RN fala em `MercadoIndisponivelException` e `RuntimeException`.
+
+### Decisões e limitações
+"Mesmo mercado" = mesma instância (identidade); dois objetos diferentes com o mesmo nome são dois mercados. As listas são consumidas logo após a compra confirmada, antes de fracionar e gravar: se o fracionamento ou o banco falharem, a compra já existe e não pode ser repetida (por isso a exceção leva protocolo e mercado). A validação completa da cotação (preço ≥ 0,01, frete ≥ 0, nome em branco) é da RN-04 (pacote 3); o pacote 6 só trouxe o que a RN-08 exige (preços copiados só do lote, `Error` propagando na cotação). Enquanto a RN-04 não entra, um mercado com preço zero é comprado e o fracionamento lança `IllegalArgumentException` depois da compra.
+
+## Pacote 3 (Lote e cotação: RN-03 e RN-04)
+
+### Arquitetura da cotação
+Antes (já com o pacote 6): `cotar` lia o nome do mercado, copiava só os preços dos SKUs do lote (`copiarPrecos`), pedia o frete e calculava o total; `MercadoIndisponivelException` e `RuntimeException` desqualificavam o mercado com um aviso no log em uma linha, e `Error` propagava. O lote já era entregue imutável (RN-03) e preço ausente ou frete nulo já desqualificavam. Faltava o resto da RN-04: um mercado com nome nulo ou em branco, preço abaixo de 0,01 ou frete negativo era cotado normalmente e, por ser o mais barato, vencia; com preço zero ou frete negativo a compra era feita e a rodada terminava em `IllegalArgumentException` no `Fracionamento`. Depois: as três condições são conferidas onde o valor é lido. O nome, logo depois de `nome()`; o preço, em `copiarPrecos`, junto com a checagem de preço ausente (`PRECO_MINIMO = 0.01`); o frete, logo depois de `frete(lote)`. Cada uma lança `IllegalArgumentException`, que cai no mesmo `catch` de desqualificação: há um só caminho para "mercado ruim", com o mesmo registro em log.
+
+### Smells e refatorações
+Nenhuma refatoração neste pacote: a mudança são três condições dentro de métodos que o pacote 6 já tinha extraído (`cotar` e `copiarPrecos`).
+
+### TDD
+| Regra | Teste(s) | Vermelho (`test:`) | Verde (`feat:`/`fix:`) | Refatoração |
+|---|---|---|---|---|
+| RN-04 (nome) | `nomeNuloDesqualificaOMercado`, `nomeVazioOuEmBrancoDesqualificaOMercado` | 1e0a456 | 76e54bf | (não precisou) |
+| RN-04 (preço) | `precoZeroDesqualificaOMercado`, `precoAbaixoDeUmCentavoDesqualificaOMercado`, `precoNegativoDesqualificaOMercado`, `precoDeUmCentavoEComMaisDeDuasCasasEAceito` | 1e0a456 | 76e54bf | (não precisou) |
+| RN-04 (frete) | `freteNegativoDesqualificaOMercado`, `freteZeroEAceito` | 1e0a456 | 76e54bf | (não precisou) |
+| RN-04 (só inválidos) | `soMercadosInvalidosLancaSemCotacaoValida` | 1e0a456 | 76e54bf | (não precisou) |
+| RN-04 (log) | `desqualificacaoVaiParaOLogEmUmaLinha` | 1e0a456 | 76e54bf | (não precisou) |
+
+`precoDeUmCentavoEComMaisDeDuasCasasEAceito` e `freteZeroEAceito` já passavam ao nascer: são os limites aceitos pela regra (caracterização). Prova de que conseguem falhar (mutação não commitada): trocar `preco.compareTo(PRECO_MINIMO) < 0` por `<= 0` derruba só o teste de um centavo; trocar `frete.signum() < 0` por `<= 0` derruba o de frete zero (e todos os testes que usam frete zero); trocar `nome.isBlank()` por `nome.isEmpty()` derruba os testes de nome em branco.
+
+### Defesas
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Validação na fronteira com o sistema externo (nome, preço mínimo, frete não negativo) | `cotar`, `copiarPrecos` | mercado com nome nulo ou em branco, preço zero, negativo ou fração de centavo, frete negativo | os testes de nome, preço e frete do `LoteECotacaoTest` | uma comparação por SKU e duas por mercado |
+| Log seguro na desqualificação (uma linha; mecanismo do pacote 6) | `umaLinha` em `cotar` | nome de mercado com `\n` forjando registro | `desqualificacaoVaiParaOLogEmUmaLinha` | um `replaceAll` por registro |
+
+### Onde não aplicamos defesa
+Não há limite superior para preço nem para frete: a RN-04 não pede, e um valor alto só torna o mercado mais caro. O nome não é validado além de nulo e em branco (pode ter qualquer caractere): ele só vai para o resultado, para o banco (RN-11, pacote 7) e para o log saneado. O motivo exato da desqualificação fica na mensagem da exceção e não vai para o log, que registra só o nome saneado e o tipo da exceção, como o pacote 6 já fazia.
+
+### Decisões e limitações
+O nome é conferido antes de pedir os preços: um mercado sem nome nem chega a ser cotado. A checagem de frete nulo em `TotalMercado.calcular` continua como pré-condição para outros chamadores, mas no fluxo da rodada o frete chega a ela já validado. Com a RN-04 completa, todo comprador tem subtotal de pelo menos 1 centavo e o frete nunca é negativo, então a limitação registrada nos pacotes 5 e 6 (`IllegalArgumentException` no fracionamento depois da compra com preço zero) deixa de acontecer.
+
+## Pacote 7 (Banco: RN-11 e RN-12)
+
+### Arquitetura do repositório
+Antes: `PedidoRepositorioJdbc` concatenava todo dado no SQL, nunca fechava `Statement` nem `ResultSet`, gravava cada `INSERT` em autocommit (pedido pela metade na falha), engolia toda `SQLException` com `printStackTrace` (buscar com o banco fora do ar devolvia lista vazia) e fazia uma consulta de itens por pedido (N+1). Depois: SQL só em constantes, dado só como parâmetro; `salvar` → `salvarEmTransacao` (commit, ou `desfazer` com rollback e autocommit restaurado); `buscarPorComprador` barra id fora da RN-01 antes do banco e lê tudo numa consulta com `LEFT JOIN`; pedidos lidos têm lista e mapas imutáveis. Do lado da rodada, `ResultadoRodada.getPedidos()` devolve visão imutável e cada pedido montado em `fecharRodada` recebe uma cópia imutável dos valores por SKU (`Map.copyOf`). Para testes: `ConexaoEspia` (Proxy do JDK sobre uma conexão H2 real: conta recursos abertos, flagra quem fecha a conexão e injeta `SQLException`), `RepositorioEmMemoria` (dublê para o `SistemaCompras`) e `ContratoDoRepositorio`, que roda os mesmos testes contra o JDBC e contra o dublê.
+
+### TDD
+| Regra | Testes | Vermelho (`test:`) | Verde (`feat:`/`fix:`) |
+|---|---|---|---|
+| RN-12 recursos | `construtorFechaTodoStatementQueAbre`, `salvarFecha...`, `buscarFechaTodoStatementEResultSetQueAbre` | 6f870cd | a5797f1 |
+| RN-11 parametrização | `mercadoComAspasPontoEVirgulaESqlVoltaIdentico`, `protocoloComAspasEComentarioSqlVoltaIdentico`, `injecaoNaBuscaNaoDevolvePedidosDeOutros`, `injecaoNaBuscaNaoAlteraOBanco` | c9d64e2 | b9abd4a |
+| RN-11 id inválido | `idForaDoFormatoDevolveListaVaziaSemNemConsultarOBanco` | 0b8872b | 2b13d41 |
+| RN-12 nada é engolido | `salvarDuasVezes...`, `falhaSqlNoMeioDoSalvar...`, `buscarComBancoForaDoAr...`, `construtorComBancoForaDoAr...` | adb9669 | fc65fe7 |
+| RN-12 transação e autocommit | `falhaAoGravarItemNaoDeixaPedidoPelaMetade`, `falhaNoSegundoItem...`, `autocommit...` (4), `falhaQueNaoESqlTambemDesfaz...` | 729c7ef (+d878212, conserto do teste) | f53c2a5 |
+| RN-11 texto longo literal | `nomeDeMercadoEProtocoloLongosVoltamIdenticos` | 762ae23 | 465741a |
+| RN-12 imutabilidade (busca) | `listaDevolvidaPelaBusca...`, `itensDoPedidoLido...`, `valoresDoPedidoLido...` | 762ae23 | 00064d1 |
+| RN-12 imutabilidade (rodada) | `listaDePedidosNaoAceitaAdicionarRemoverNemTrocar`, `valoresPorSkuDeCadaPedidoNaoAceitamAlteracao`, `valoresContinuamCorretosDepoisDasTentativasDeAlterar` | 6109c47 | d3bd411 |
+
+Na rodada, `itensDeCadaPedidoNaoAceitamAlteracao` já passava no commit vermelho (a `ListaDeCompras` do pacote 2 já é imutável): fica como teste de caracterização.
+
+Caracterização antes de mexer: b556214 (ida e volta, filtro por comprador, esquema idempotente, conexão nunca fechada: passavam no legado).
+
+### Smells e refatorações
+| # | Smell | Onde estava | Refatoração | Teste que protegeu | Commit |
+|---|---|---|---|---|---|
+| 1 | Nome misterioso (`c`, `p`, `s`, `s2`, `rs`, `ri`, `r`) | todo o `PedidoRepositorioJdbc` | Rename Field/Variable | `PedidoRepositorioJdbcTest` inteiro | bb3b207 |
+| 2 | Campo não privado e mutável (`Connection c`) | campo da classe | Encapsulate Field (`private final`, `requireNonNull`) | caracterização | bb3b207 |
+| 3 | Literal mágico (SQL no meio do código) | construtor, `salvar`, `buscarPorComprador` | Replace Magic Literal with Symbolic Constant | testes de RN-11 | bb3b207 |
+| 4 | Método longo | `salvar`, `buscarPorComprador` | Extract Method (`criarEsquema`, `inserirPedido`, `inserirItens`, `lerCabecalho`...) | testes de transação e de ida e volta | bb3b207 |
+| 5 | Consulta N+1 com `Statement` aninhado dentro do laço | `buscarPorComprador` | Substitute Algorithm (`LEFT JOIN` + `lerPedidos`) | `buscarFechaTodo...`, `buscaSoDevolvePedidosDoProprioComprador` | 2eb7e29 |
+| 6 | Regra duplicada em potencial (RN-01 no repositório) | `ValidadorEntrada.validarComprador` | Extract Method (`compradorValido`) | `EntradaTest` | b33602f |
+
+### Defesas
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Consulta parametrizada | todos os `INSERT`/`SELECT` | `x' OR '1'='1`, `'; DELETE FROM pedido; --`, aspas no nome do mercado | `injecaoNaBusca...`, `mercadoComAspas...` | nenhum (até ajuda o banco a reaproveitar o plano) |
+| Barricada antes do SQL | `buscarPorComprador` | id fora da RN-01 | `idForaDoFormato...SemNemConsultarOBanco` (conta recursos criados) | uma regex por busca |
+| `try-with-resources` | todo `Statement`/`ResultSet` | vazamento em sucesso e em falha | `...FechaTodoStatement...` com `ConexaoEspia` | nenhum |
+| Transação tudo-ou-nada | `salvarEmTransacao`/`desfazer` | falha no 1º ou 2º item, falha que não é SQL | `falhaAoGravarItem...`, `falhaNoSegundoItem...`, `falhaQueNaoESql...` | um commit por pedido |
+| Devolver o estado que encontrou | autocommit restaurado em todo caminho | conexão chega com autocommit ligado ou desligado | `autocommit...` (4 testes) | duas chamadas JDBC |
+| Exceção com contexto e causa | `PersistenciaException(msg, SQLException)` | erro engolido, banco fora do ar parecendo "sem pedidos" | `buscarComBancoForaDoAr...`, `construtorComBancoForaDoAr...` | o chamador tem que tratar |
+| Exceções suprimidas | `desfazer` | rollback que também falha esconderia a causa | (padrão do próprio try-with-resources; sem teste dedicado) | nenhum |
+| Imutabilidade / cópia | pedidos lidos; dublê guarda cópia | quem recebe altera o que leu | `listaDevolvida...`, `itensDoPedidoLido...`, `alterarOPedidoDepoisDeSalvar...` | uma cópia por leitura |
+| Imutabilidade do resultado | `ResultadoRodada.getPedidos()`, valores por SKU em `fecharRodada` | quem recebe a rodada faz `add`, `sort`, `put` | `ResultadoImutavelTest` | uma visão por chamada e uma cópia por pedido |
+| Não ser dono do recurso | nunca `conexao.close()` | repositório fechando a conexão de outro | `repositorioNuncaFechaAConexaoQueNaoEDele` | nenhum |
+
+### Onde não aplicamos defesa
+`salvar` não revalida o `Pedido` (RN-01, RN-02, escala 2): ele nasce dentro da barricada, no `SistemaCompras`; a suíte oculta nunca constrói `Pedido`. O repositório não registra log: lança a exceção e quem decide é o chamador (logar e relançar duplicaria a mensagem). Não sanitizamos o nome do mercado antes de gravar: o requisito é guardar **literalmente**; a proteção é o parâmetro, não a limpeza.
+
+### Decisões e limitações
+* `buscarPorComprador` com id inválido devolve **lista vazia** (a RN-11 aceita isso ou `EntradaInvalidaException`): o contrato de `PedidoRepositorio` diz "lista vazia se não houver", e por definição ninguém com id fora da RN-01 tem pedido.
+* Se a conexão chega com autocommit **desligado**, `salvar` ainda faz `commit` (ou `rollback` na falha), o que confirma também o trabalho pendente de quem chamou. Alternativa seria um `Savepoint` sem commit; ficamos com o commit porque a RN-12 pede o pedido gravado "em uma transação" e o `SistemaCompras` nunca abre transação própria.
+* `catch (Throwable)` em `salvarEmTransacao` só para desfazer e relançar a mesma falha (é o que o compilador gera para o try-with-resources); `Error` não é tratado nem convertido.
+* O esquema é criado com `CREATE TABLE IF NOT EXISTS`: se já houver uma tabela `pedido` antiga com colunas menores, ela não é alterada.
+* `EntradaTest`, `DinheiroTest` e `FracionamentoTest` ainda têm um `RepositorioEmMemoria` interno; podem passar a usar o dublê compartilhado (pacote 1/8).
+* `ResultadoRodada` continua com campos públicos (`pedidos` incluído): o getter protege quem lê pelo contrato, mas o encapsulamento dos campos (Encapsulate Field, `refactor:` sem tocar teste) fica para o pacote 8, depois do merge deste pacote, para não brigar no mesmo método.
+* A RN-12 pede também falha de persistência tratada na rodada (`PersistenciaException` com protocolo e mercado): isso é a RN-10, do pacote 6. O `RepositorioEmMemoria` já tem `falharAoSalvar` e `tentativas` para esses testes.
+* Os commits do pacote foram feitos sobre uma main antiga e reaplicados (cherry-pick) sobre a main com os pacotes 4 e 5; o ciclo vermelho/verde foi conferido de novo commit a commit na base nova. Depois a main (com os pacotes 3 e 6) foi trazida para a branch por merge, e não por rebase, para os hashes desta seção continuarem valendo; o único conflito foi neste relatório.
+
+## Pacote 8 (Qualidade: `fecharRodada` em passos e cópia defensiva no `Pedido`)
+
+### Arquitetura do fechamento da rodada
+Antes: depois do pacote 6, `fecharRodada` já chamava `listasPendentes`, `agruparLote`, `cotar`, `comprar`, `consumir` e `gravar`, mas ainda tinha no meio o fracionamento (três chamadas a `Fracionamento`, com três cópias `melhor*` da cotação só para renomear) e um laço que montava cada `Pedido` com nove setters e calculava o total. Depois: `fecharRodada` só orquestra (`listasPendentes`, `agruparLote`, `comprar`, `consumir`, `fracionar`, `montarPedido`, `gravar`). `fracionar` devolve um `record Fracao` (valores por SKU, subtotais e fretes de cada comprador) e `montarPedido` devolve o `Pedido` pronto.
+
+### Smells e refatorações
+| # | Smell | Onde estava | Refatoração | Teste que protegeu | Commit |
+|---|---|---|---|---|---|
+| 1 | Método longo, com Feature Envy (o laço do `fecharRodada` montava o `Pedido` com nove setters e calculava o total só com dados do pedido) | `SistemaCompras.fecharRodada` | Extract Method (`montarPedido`) | testes dos pacotes 2 a 7 (169, sem alteração): `DinheiroTest` (RN-09: id e total do pedido), `FracionamentoTest`, `ResultadoImutavelTest` | fbafb2b |
+| 2 | Método longo, parte 2 (fracionamento misturado com a montagem do resultado, e variáveis `melhorPrecos`, `melhorFrete`, `melhorTotal` que só repetiam a cotação) | `SistemaCompras.fecharRodada` | Extract Method (`fracionar`, `record Fracao`), Inline Temp (`melhor*`) | `FracionamentoTest`, `DinheiroTest` (169, sem alteração) | 7e6cfd1 |
+
+### TDD
+| Regra | Teste(s) | Vermelho (`test:`) | Verde (`feat:`) | Refatoração |
+|---|---|---|---|---|
+| RN-12 (o `Pedido` não guarda a referência do mapa recebido) | `alterarOMapaDeItensDepoisDoSetItensNaoMudaOPedido`, `alterarOMapaDeValoresDepoisDoSetValoresPorSkuNaoMudaOPedido` (em `PedidoDefensivoTest`) | 7493b30 | 13cca74 | (não precisou) |
+
+No vermelho a classe compila e os dois testes falham (o `Pedido` guardava a referência). Prova de que conseguem falhar com a defesa pronta (mutação não commitada): voltar os setters para `this.itens = itens` e `this.valoresPorSku = v` derruba os dois.
+
+### Defesas
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Cópia defensiva na entrada | `Pedido.setItens`, `Pedido.setValoresPorSku` | quem cria o `Pedido` por fora altera o mapa original depois de entregá-lo | `alterarOMapaDeItensDepois...`, `alterarOMapaDeValoresDepois...` | uma cópia por setter |
+| Imutabilidade na saída (`Pedido.congelar`) | `montarPedido` e `PedidoRepositorioJdbc.lerPedidos` | quem recebe o resultado da rodada ou o pedido lido altera os mapas | `ResultadoImutavelTest`, `PedidoRepositorioJdbcTest` (mapas lidos), `RepositorioEmMemoriaTest` | uma visão por mapa |
+
+### Onde não aplicamos defesa
+O setter não valida o conteúdo dos mapas (SKU, quantidade, valor): o `Pedido` nasce dentro do `SistemaCompras`, depois da barricada da entrada (RN-01 e RN-02) e do fracionamento (RN-07), e o repositório só devolve o que ele mesmo gravou. `Pedido.congelar` não é chamado por quem monta um `Pedido` de teste: lá os mapas continuam alteráveis de propósito, para os testes provarem que o repositório guarda cópia.
+
+### Decisões e limitações
+A cópia do setter é um `LinkedHashMap` mutável, e não `Map.copyOf`, por dois motivos. Os testes do repositório (`PedidoRepositorioJdbcContratoTest`, `PedidoRepositorioJdbcTest`) alteram `getItens()` de um pedido montado por setters para provar que o repositório guardou uma cópia, e `Map.copyOf` não deixaria. E `Map.copyOf` não garante a ordem de iteração, que o `LinkedHashMap` mantém. A imutabilidade da RN-12 passou a depender de quem entrega o pedido chamar `congelar()` (`montarPedido` e `lerPedidos`); antes dependia de o `Pedido` guardar o mapa imutável que recebia. Para isso, `lerPedidos` passou a entregar os mapas ao pedido prontos, no fim de cada grupo de linhas, e o dublê `RepositorioEmMemoria` (apoio de teste, sem alterar nenhum método de teste) chama `congelar()` como o JDBC. Limitações: o `Pedido` continua com setters públicos e o `ResultadoRodada` continua com campos públicos (pacote 7 deixou o encapsulamento para o pacote 8; fica para uma próxima).

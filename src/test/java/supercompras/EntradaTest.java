@@ -20,7 +20,6 @@ import java.util.logging.Logger;
 
 import org.junit.After;
 import org.junit.Before;
-import org.junit.Ignore;
 import org.junit.Test;
 
 /**
@@ -408,8 +407,6 @@ public class EntradaTest {
         assertEquals(Map.of("PAO-0001", 2), itensDoPedidoDe(sistema.fecharRodada(), "ana"));
     }
 
-    @Ignore("pendente pacote 6 (RN-10): fecharRodada sem listas pendentes deve lancar IllegalStateException. "
-            + "Hoje o legado devolve resultado vazio. Rodada so com comprador rejeitado nao pode virar NPE.")
     @Test
     public void rodadaSoComCompradorRejeitadoContinuaSemListas() {
         SistemaCompras sistema = novoSistema();
