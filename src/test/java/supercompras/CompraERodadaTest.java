@@ -524,4 +524,27 @@ public class CompraERodadaTest {
         assertTrue("a excecao e para reconciliar: nome literal", e.getMessage().contains(nomeHostil));
         assertLogEmUmaLinhaSo(Level.SEVERE, 1);
     }
+
+    // ---------------------------------------------------------------- construcao
+
+    @Test
+    public void alterarAListaDeMercadosDepoisDeCriarOSistemaNaoMudaAsCotacoes() {
+        MercadoDeTeste caro = new MercadoDeTeste("Caro", "3.00", aceita("P-CARO"));
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", aceita("P-BARATO"));
+        List<Mercado> mercados = new ArrayList<>(List.of(caro));
+        SistemaCompras sistema = new SistemaCompras(mercados, repo);
+        mercados.add(barato); // quem criou o sistema tenta trocar os mercados depois
+        receberListas(sistema);
+
+        ResultadoRodada rodada = sistema.fecharRodada();
+
+        assertEquals("Caro", rodada.getMercadoVencedor());
+        assertEquals(0, barato.cotacoes);
+    }
+
+    @Test
+    public void sistemaSemListaDeMercadosOuSemRepositorioFalhaNaCriacao() {
+        assertThrows(NullPointerException.class, () -> new SistemaCompras(null, repo));
+        assertThrows(NullPointerException.class, () -> new SistemaCompras(List.of(), null));
+    }
 }
