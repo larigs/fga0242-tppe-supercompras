@@ -46,13 +46,4 @@ final class TotalMercado {
         assert total.scale() == CASAS_DE_DINHEIRO : "total fora da escala de dinheiro";
         return total;
     }
-
-    /**
-     * RN-05 e RN-06: o candidato e melhor se tem total menor ou, empatado,
-     * nome menor (String.compareTo). Nao depende da ordem dos mercados.
-     */
-    static boolean ehMelhor(BigDecimal total, String nome, BigDecimal melhorTotal, String melhorNome) {
-        int comparacao = total.compareTo(melhorTotal);
-        return comparacao < 0 || (comparacao == 0 && nome.compareTo(melhorNome) < 0);
-    }
 }
