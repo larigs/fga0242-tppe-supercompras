@@ -84,6 +84,9 @@ public class SistemaCompras {
                 System.out.println("erro no mercado " + m.nome());
             }
         }
+        if (cotacoes.isEmpty()) {
+            throw new SemCotacaoValidaException("nenhum mercado apresentou cotacao valida");
+        }
         cotacoes.sort(Cotacao.MAIS_BARATA_PRIMEIRO);
         // RN-08: fail-over da mais barata para a mais cara; para na primeira compra aceita
         Cotacao vendeu = null;
@@ -99,6 +102,10 @@ public class SistemaCompras {
                 vendeu = cotacao;
                 break;
             }
+        }
+        if (vendeu == null) {
+            // as listas nao foram tocadas: continuam pendentes para uma nova tentativa
+            throw new CompraNaoRealizadaException("nenhum mercado com cotacao valida aceitou a compra");
         }
         Map<String, BigDecimal> melhorPrecos = vendeu.precos();
         BigDecimal melhorFrete = vendeu.frete();
