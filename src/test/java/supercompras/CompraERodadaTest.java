@@ -439,4 +439,32 @@ public class CompraERodadaTest {
         assertThrows(IllegalStateException.class, sistema::fecharRodada);
         assertEquals(1, barato.compras);
     }
+
+    // ---------------------------------------------------------------- ciclo da rodada
+
+    private static List<String> compradores(ResultadoRodada rodada) {
+        List<String> ids = new ArrayList<>();
+        for (Pedido p : rodada.getPedidos()) {
+            ids.add(p.getCompradorId());
+        }
+        return ids;
+    }
+
+    @Test
+    public void listaRecebidaDuranteACompraFicaParaAProximaRodada() {
+        MercadoDeTeste barato = new MercadoDeTeste("Barato", "1.00", aceita("P-1"));
+        SistemaCompras sistema = sistemaCom(barato);
+        sistema.receberLista("ana", Map.of("LEI-0001", 2));
+        // enquanto o mercado processa a compra, chega a lista da bia
+        barato.duranteACompra = () -> sistema.receberLista("bia", Map.of("PAO-0001", 1));
+
+        ResultadoRodada primeira = sistema.fecharRodada();
+
+        assertEquals(List.of("ana"), compradores(primeira));
+        assertEquals(Map.of("LEI-0001", 2), barato.loteRecebido);
+
+        barato.duranteACompra = null;
+        ResultadoRodada segunda = sistema.fecharRodada();
+        assertEquals("a lista da bia nao se perdeu", List.of("bia"), compradores(segunda));
+    }
 }
