@@ -73,7 +73,12 @@ public class SistemaCompras {
         }
         // pede cotacao pra todo mundo
         List<Cotacao> cotacoes = new ArrayList<>();
+        // por identidade: equals/hashCode sao codigo do mercado, que nao e confiavel
+        Set<Mercado> jaCotados = Collections.newSetFromMap(new IdentityHashMap<>());
         for (Mercado m : mercados) {
+            if (!jaCotados.add(m)) {
+                continue; // RN-08: o mesmo mercado nunca e tentado duas vezes
+            }
             try {
                 String nome = m.nome();
                 Map<String, BigDecimal> precos = m.cotarPrecosUnitarios(lote);
