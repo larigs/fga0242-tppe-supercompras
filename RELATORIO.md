@@ -35,6 +35,11 @@ Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACO
 
 * `ConexaoEspia`: *proxy* do JDK sobre H2. Conta recursos abertos e injeta `SQLException`.
 * `PedidoDeTeste`, `RepositorioEmMemoria` e `ContratoDoRepositorio`: os mesmos testes rodam contra o JDBC e contra o dublê.
+* `MercadoFalso`: mesmo preço para todo SKU, frete fixo, aceita toda compra e conta quantas recebeu.
+* `MercadoHostil`: toda operação lança `MercadoIndisponivelException` e as chamadas são contadas.
+* `MercadoLento`: espera um tempo antes de cada chamada e delega a outro mercado; se a thread for interrompida, preserva a interrupção e falha com `MercadoIndisponivelException`.
+* `MercadoQueAlteraOMapa`: tenta apagar e acrescentar SKUs no mapa de itens que recebe, para provar que o sistema não entrega o mapa que guarda.
+* Os quatro ficam em `src/test`, são verificados por `DublesDeMercadoTest` e usados contra o sistema inteiro em `SistemaComDublesTest`.
 
 ### *Smells* encontrados no legado e onde foram resolvidos
 
@@ -53,13 +58,13 @@ Conforme documentado na página [`docs/pacote2-MUTACOES.md`](docs/pacote2-MUTACO
 | 11 | Código de *debug* em produção (`println`) | `SistemaCompras` | Refatoração: *Replace Print with Logger* | `listaAceitaNaoGeraWarningNemEscreveNoConsole` | f563f5a |
 | 12 | Comentário mentiroso (desatualizado) | `SistemaCompras` | Refatoração: atualização do comentário (sem nome de catálogo) | — | 9a717f1 |
 | 13 | `null` como sinal de erro | `SistemaCompras` | **Correção** (muda comportamento): `SemCotacaoValidaException` e `CompraNaoRealizadaException` no lugar de `NullPointerException` (RN-08) | `LoteECotacaoTest`, `CompraERodadaTest` | 0ec8f41 |
-| 14 | `catch (Throwable)` em `fecharRodada()` | `SistemaCompras` | **Correção** (muda comportamento): capturar só `MercadoIndisponivelException` e `RuntimeException`; `Error` propaga (RN-04, RN-08) | ? | b819940 |
-| 15 | Responsabilidades misturadas | `SistemaCompras` | Refatoração: *Extract Method* | ? | ? |
+| 14 | `catch (Throwable)` em `fecharRodada()` | `SistemaCompras` | **Correção** (muda comportamento): capturar só `MercadoIndisponivelException` e `RuntimeException`; `Error` propaga (RN-04, RN-08) | `errorLancadoNaCompraPropagaSemTentarOutroMercado`, `errorLancadoNaCotacaoPropaga` | b819940 |
+| 15 | Responsabilidades misturadas | `SistemaCompras` | Refatoração: *Extract Method* (`listasPendentes`, `agruparLote`, `cotar`, `comprar`, `consumir`, `fracionar`, `montarPedido`) | Suíte de `CompraERodadaTest`, `FracionamentoTest` e `LoteECotacaoTest` (nenhum teste alterado) | 943a340, fbafb2b, 7e6cfd1 |
 
 ### Limitações
 * A prova por mutação cobre só os testes do pacote 2. Os de [`b556214`](https://github.com/larigs/fga0242-tppe-supercompras/commit/b556214bb96dae477b4912c0178ebbfb9113f691) (JDBC) e de [`d0aaa55`](https://github.com/larigs/fga0242-tppe-supercompras/commit/d0aaa55067f47cb26059b2f36bbf47c58b6bf6a7)/[`de72a9c`](https://github.com/larigs/fga0242-tppe-supercompras/commit/de72a9c2a6f00375a4a43e38674f48c90f4ab7c7) (compra) não passaram por ela.
 * Não há caracterização do fecharRodada legado como um todo (cotação, total, fracionamento): os pacotes 3 a 6 foram feitos por TDD direto.
-* Os dublês oficiais de mercado hostil, lento e que altera o mapa não existem como classe compartilhada: cada pacote escreveu os seus.
+* Os testes dos pacotes 2 a 6 já existentes mantêm os dublês de mercado que declararam dentro da própria classe de teste; os compartilhados valem para os testes novos e não substituíram aqueles.
 
 ## Pacote 2 (Entrada: RN-01 e RN-02)
 
