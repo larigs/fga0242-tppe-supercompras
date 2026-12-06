@@ -99,3 +99,54 @@ Antes: `fecharRodada` calculava o valor de cada comprador com o preço vezes a q
 
 ### Decisões e limitações
 Para o frete repartido ser o mesmo que entrou no `totalLote`, o laço de cotação passou a guardar o frete do vencedor (`melhorFrete`); isso resolve a limitação registrada no pacote 4 e encosta no código do pacote 3, que deve manter esse valor quando guardar a cotação validada. Com preço mínimo de 0,01 (RN-04), todo comprador tem subtotal de pelo menos 1 centavo, então a pré-condição "nenhum peso positivo" não dispara no fluxo normal; enquanto a RN-04 não estiver pronta, um mercado com todos os preços zerados faz `fecharRodada` lançar `IllegalArgumentException`. Os mapas de `getValoresPorSku()` ainda são `HashMap` mutáveis: a imutabilidade dos objetos devolvidos é a RN-12 (pacote 7).
+
+## Pacote 6 (Compra e rodada: RN-08 e RN-10)
+
+### Arquitetura da compra e da rodada
+Antes: `fecharRodada` guardava só a melhor cotação e comprava só dela; se a compra falhava, um `catch (Exception) { e.printStackTrace(); }` seguia com `protocolo == null` e gerava pedidos `"null-ana"`; sem cotação válida, `NullPointerException`; sem listas, quebrava no fracionamento; gravava cada pedido dentro do laço (a primeira falha abortava as demais) e só limpava as listas no fim, então uma falha de banco deixava o lote pendente e a chamada seguinte **comprava de novo**. Depois: `fecharRodada` é uma sequência de passos com nome: `listasPendentes` (cópia sob a trava de `receberLista`, `IllegalStateException` se vazia), `agruparLote` (imutável), `cotar` (um `record Cotacao` por mercado, nome lido uma vez, preços copiados só dos SKUs do lote, ordenadas por `Cotacao.MAIS_BARATA_PRIMEIRO`), `comprar` (fail-over até a primeira compra aceita, devolve o `record Compra`), `consumir` (remove só as listas desta rodada) e `gravar` (todos os pedidos, falhas agregadas numa `PersistenciaException`).
+
+### Smells e refatorações
+| # | Smell | Refatoração | Teste que protegeu | Commit |
+|---|---|---|---|---|
+| 1 | Método longo, responsabilidades misturadas (`fecharRodada`) | Extract Method (`listasPendentes`, `agruparLote`, `cotar`, `comprar`, `consumir`, `gravar`), Substitute Algorithm (`Map.merge` no lote) | `CompraERodadaTest` inteiro e os testes dos pacotes 2, 4 e 5 | 943a340 |
+| 2 | Exceção engolida (`printStackTrace`, `catch (Throwable)`) e `null` como sinal (`vencedor`, `protocolo`) | Replace Error Code with Exception (`SemCotacaoValidaException`, `CompraNaoRealizadaException`), captura só do que se sabe tratar, `record Compra` | `semNenhumaCotacaoValida...`, `nenhumaCompraAceita...`, `errorLancadoNaCotacaoPropaga` | 0ec8f41, b819940, 943a340 |
+| 3 | Estado estático (`static int contador`, nunca lido) | Remove Dead Code | suíte inteira | 142526d |
+| 4 | Campos públicos (`mercados`, `repo`, `listas`) | Encapsulate Field (`private final`) | suíte inteira | 93426fb |
+| 5 | Código morto (`TotalMercado.ehMelhor` depois do `Comparator`) | Remove Dead Code | testes de desempate do `DinheiroTest` | de0911e |
+| 6 | Saída no console (`System.out.println` com o nome do mercado) | Replace Print with Logger | `falhaDeMercadoVaiParaOLogEmUmaLinhaENadaVaiParaOConsole` | 6429f12 |
+| 7 | Comentário que mente ("funciona na maioria dos casos") | Rewrite Comment | — | 9a717f1 |
+
+### TDD
+| Regra | Teste(s) | Vermelho (`test:`) | Verde (`feat:`/`fix:`) | Refatoração |
+|---|---|---|---|---|
+| RN-10 (sem listas) | `fecharRodadaSemNenhumaListaLancaIllegalStateException`, `fecharRodadaLogoDepoisDeUmaRodadaBemSucedidaLancaIllegalStateException`, `EntradaTest.rodadaSoComCompradorRejeitadoContinuaSemListas` (sem `@Ignore`) | 4a01567 | 3be8bf8 | 943a340 |
+| RN-08 (fail-over) | `maisBaratoIndisponivelCompraNoSeguinteENuncaChamaOTerceiro`, `runtimeExceptionProtocoloNuloOuEmBrancoTambemSaoFalhaDeCompra`, `primeiraCompraAceitaEncerraENuncaCompraDeDoisMercados` | d0aaa55 | a3fbefe | de0911e, 943a340 |
+| RN-08 (exceções, listas pendentes) | `semNenhumaCotacaoValida...`, `semNenhumMercadoLancaSemCotacaoValida`, `nenhumaCompraAceitaLancaCompraNaoRealizada...` | 4b5d7c8 | 0ec8f41 | 943a340 |
+| RN-08 (mesmo mercado) | `mesmoMercadoInformadoDuasVezesECotadoETentadoUmaVezSo` | f738158 | 8e05954 | 943a340 |
+| RN-08 (`Error` propaga) | `errorLancadoNaCompraPropagaSemTentarOutroMercado`, `errorLancadoNaCotacaoPropaga` | de72a9c | b819940 | (não precisou) |
+| RN-08 (lote e preços imutáveis) | `compraRecebeLoteEPrecosImutaveisSoComOsSkusDoLote`, `precoAlteradoPeloMercadoDepoisDaCotacaoNaoTemEfeito` | c879be9 | 70444cb | 943a340 |
+| RN-10 (persistência) | `pedidosSaoSalvosUmAUmEmOrdemCrescenteDeComprador`, `falhaAoSalvarUmPedidoNaoImpedeOsDemaisEViraPersistenciaExceptionComContexto` | 7c14d31 | fb65ea7 | (não precisou) |
+| RN-10 (listas consumidas) | `falhaDePersistenciaEncerraARodadaSemPermitirSegundaCompra` | 619e480 | cca39b5 | 943a340 |
+| Ciclo da rodada | `listaRecebidaDuranteACompraFicaParaAProximaRodada` | 6e327f9 | 80ed3f1 | 943a340 |
+| RN-11 (log) | `falhaDeMercadoVaiParaOLogEmUmaLinhaENadaVaiParaOConsole`, `falhaDePersistenciaVaiParaOLogEmUmaLinhaMasAExcecaoGuardaONomeLiteral` | d1d70c0 | 6429f12 | (não precisou) |
+| Construtor | `alterarAListaDeMercadosDepoisDeCriarOSistemaNaoMudaAsCotacoes`, `sistemaSemListaDeMercadosOuSemRepositorioFalhaNaCriacao` | 1bdcf7e | a86b9c2 | 93426fb |
+
+`primeiraCompraAceitaEncerraENuncaCompraDeDoisMercados` e `errorLancadoNaCompraPropagaSemTentarOutroMercado` já passavam ao nascer (caracterização). Prova de que conseguem falhar (mutação não commitada): trocar o `catch (MercadoIndisponivelException | RuntimeException)` de `comprar` por `catch (Throwable)` derruba o teste do `Error`; trocar o `return new Compra(...)` por "compra de todos e devolve a última" derruba o de dois mercados (e mais dois).
+
+### Defesas
+| Técnica | Onde | Ataque | Teste | Custo |
+|---|---|---|---|---|
+| Pré-condição de estado (`IllegalStateException`) | `listasPendentes` | fechar sem listas, fechar duas vezes | os dois testes de RN-10 sem listas | um `if` sob a trava |
+| Pré-condição com falha cedo + cópia defensiva | construtor (`List.copyOf`, `Objects.requireNonNull`) | trocar mercados depois de criar, nulos | `alterarAListaDeMercados...`, `sistemaSemListaDeMercados...` | cópia de uma lista pequena |
+| Cópia defensiva imediata e imutável | `copiarPrecos`, `agruparLote` | mercado que muda o próprio mapa depois de cotar; mercado que tenta alterar o lote ou os preços na compra | `precoAlteradoPeloMercado...`, `compraRecebeLoteEPrecosImutaveis...` | um `TreeMap` por mercado |
+| Capturar só o que se sabe tratar (`Error` propaga) | `cotar`, `comprar`, `gravar` | `InternalError` vindo do mercado | `errorLancadoNaCompra...`, `errorLancadoNaCotacao...` | nenhum |
+| Exceção com contexto (causa e suprimidas) | `gravar` | banco que falha para dois compradores | `falhaAoSalvarUmPedido...` | nenhum |
+| Identidade em vez de `equals` | `cotar` (`IdentityHashMap`) | mesma instância duas vezes; `equals`/`hashCode` do mercado não são confiáveis | `mesmoMercadoInformadoDuasVezes...` | nenhum |
+| Log seguro (uma linha, sem console) | `umaLinha` em `cotar`, `comprar`, `gravar` | nome de mercado com `\n` e `\r\n` forjando registros | os dois testes de log | um `replaceAll` por registro |
+| Exclusão mútua | `fecharRodada` `synchronized`; `listas` com trava própria | lista enviada durante a compra; duas rodadas ao mesmo tempo | `listaRecebidaDuranteACompraFicaParaAProximaRodada` | `fecharRodada` serializado (a rodada é rara) |
+
+### Onde não aplicamos defesa
+`comprar` não revalida a cotação nem as listas: elas já passaram por `cotar` e pela barricada da entrada. O nome do mercado vai **literal** na mensagem da `PersistenciaException` (é ela que permite reconciliar a compra); só o log é saneado. Não há timeout para mercado lento: a RN não pede e exigiria threads; o tempo é limitado pela suíte. Não capturamos exceção checada lançada às escondidas por um mercado (sneaky throw): a RN fala em `MercadoIndisponivelException` e `RuntimeException`.
+
+### Decisões e limitações
+"Mesmo mercado" = mesma instância (identidade); dois objetos diferentes com o mesmo nome são dois mercados. As listas são consumidas logo após a compra confirmada, antes de fracionar e gravar: se o fracionamento ou o banco falharem, a compra já existe e não pode ser repetida (por isso a exceção leva protocolo e mercado). A validação completa da cotação (preço ≥ 0,01, frete ≥ 0, nome em branco) é da RN-04 (pacote 3); o pacote 6 só trouxe o que a RN-08 exige (preços copiados só do lote, `Error` propagando na cotação). Enquanto a RN-04 não entra, um mercado com preço zero é comprado e o fracionamento lança `IllegalArgumentException` depois da compra.
