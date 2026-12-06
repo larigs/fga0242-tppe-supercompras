@@ -163,11 +163,10 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
         Map<String, BigDecimal> valores = null;
         while (linhas.next()) {
             if (atual == null || !atual.getId().equals(linhas.getString("id"))) {
+                completar(atual, itens, valores);
                 atual = lerCabecalho(linhas);
                 itens = new LinkedHashMap<>();
                 valores = new LinkedHashMap<>();
-                atual.setItens(Collections.unmodifiableMap(itens));
-                atual.setValoresPorSku(Collections.unmodifiableMap(valores));
                 pedidos.add(atual);
             }
             String sku = linhas.getString("sku");
@@ -176,7 +175,17 @@ public class PedidoRepositorioJdbc implements PedidoRepositorio {
                 valores.put(sku, linhas.getBigDecimal("valor"));
             }
         }
+        completar(atual, itens, valores);
         return pedidos;
+    }
+
+    /** O Pedido copia os mapas ao recebe-los; por isso so entram depois de completos, e o pedido lido sai congelado (RN-12). */
+    private static void completar(Pedido pedido, Map<String, Integer> itens, Map<String, BigDecimal> valores) {
+        if (pedido != null) {
+            pedido.setItens(itens);
+            pedido.setValoresPorSku(valores);
+            pedido.congelar();
+        }
     }
 
     private static Pedido lerCabecalho(ResultSet linha) throws SQLException {

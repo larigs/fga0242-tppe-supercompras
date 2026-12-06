@@ -1,7 +1,9 @@
 package supercompras;
 
 import java.math.BigDecimal;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 public class Pedido {
@@ -24,9 +26,18 @@ public class Pedido {
     public String getProtocolo() { return protocolo; }
     public void setProtocolo(String protocolo) { this.protocolo = protocolo; }
     public Map<String, Integer> getItens() { return itens; }
-    public void setItens(Map<String, Integer> itens) { this.itens = itens; }
+    public void setItens(Map<String, Integer> itens) { this.itens = new LinkedHashMap<>(itens); }
     public Map<String, BigDecimal> getValoresPorSku() { return valoresPorSku; }
-    public void setValoresPorSku(Map<String, BigDecimal> v) { this.valoresPorSku = v; }
+    public void setValoresPorSku(Map<String, BigDecimal> v) { this.valoresPorSku = new LinkedHashMap<>(v); }
+    /**
+     * RN-12: quem entrega o pedido a terceiros (fecharRodada, repositorio) o congela depois de
+     * montado; dai em diante os mapas devolvidos nao aceitam alteracao. Fora do contrato.
+     */
+    void congelar() {
+        itens = Collections.unmodifiableMap(itens);
+        valoresPorSku = Collections.unmodifiableMap(valoresPorSku);
+    }
+
     public BigDecimal getSubtotal() { return subtotal; }
     public void setSubtotal(BigDecimal subtotal) { this.subtotal = subtotal; }
     public BigDecimal getFrete() { return frete; }
