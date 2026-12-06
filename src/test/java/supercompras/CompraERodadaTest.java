@@ -2,16 +2,20 @@ package supercompras;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Handler;
+import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
@@ -466,5 +470,58 @@ public class CompraERodadaTest {
         barato.duranteACompra = null;
         ResultadoRodada segunda = sistema.fecharRodada();
         assertEquals("a lista da bia nao se perdeu", List.of("bia"), compradores(segunda));
+    }
+
+    // ---------------------------------------------------------------- log seguro (RN-11)
+
+    private void assertLogEmUmaLinhaSo(Level nivelMinimo, int minimoDeRegistros) {
+        int registros = 0;
+        for (LogRecord r : log.registros) {
+            if (r.getLevel().intValue() >= nivelMinimo.intValue()) {
+                registros++;
+                String mensagem = r.getMessage();
+                assertFalse("log injection: " + mensagem, mensagem.contains("\n") || mensagem.contains("\r"));
+            }
+        }
+        assertTrue("esperava pelo menos " + minimoDeRegistros + " registros de " + nivelMinimo,
+                registros >= minimoDeRegistros);
+    }
+
+    @Test
+    public void falhaDeMercadoVaiParaOLogEmUmaLinhaENadaVaiParaOConsole() {
+        MercadoDeTeste foraNaCotacao = new MercadoDeTeste("Hostil\nINFO: forjado", "1.00", aceita("P-X"));
+        foraNaCotacao.foraDoArNaCotacao = true;
+        MercadoDeTeste recusaACompra = new MercadoDeTeste("Recusa\r\nSEVERE: forjado", "1.00", indisponivel());
+        MercadoDeTeste bom = new MercadoDeTeste("Bom", "2.00", aceita("P-BOM"));
+        SistemaCompras sistema = sistemaCom(foraNaCotacao, recusaACompra, bom);
+        receberListas(sistema);
+
+        PrintStream out = System.out;
+        PrintStream err = System.err;
+        ByteArrayOutputStream console = new ByteArrayOutputStream();
+        try {
+            System.setOut(new PrintStream(console));
+            System.setErr(new PrintStream(console));
+            sistema.fecharRodada();
+        } finally {
+            System.setOut(out);
+            System.setErr(err);
+        }
+
+        assertEquals("System.out e System.err nao sao logging", "", console.toString());
+        assertLogEmUmaLinhaSo(Level.WARNING, 2); // um da cotacao e um da compra
+    }
+
+    @Test
+    public void falhaDePersistenciaVaiParaOLogEmUmaLinhaMasAExcecaoGuardaONomeLiteral() {
+        repo.falhas.put("ana", new PersistenciaException("banco caiu", new java.sql.SQLException("simulada")));
+        String nomeHostil = "Mercado\nSEVERE: forjado";
+        SistemaCompras sistema = sistemaCom(new MercadoDeTeste(nomeHostil, "1.00", aceita("P-1")));
+        receberListas(sistema);
+
+        PersistenciaException e = assertThrows(PersistenciaException.class, sistema::fecharRodada);
+
+        assertTrue("a excecao e para reconciliar: nome literal", e.getMessage().contains(nomeHostil));
+        assertLogEmUmaLinhaSo(Level.SEVERE, 1);
     }
 }
